@@ -190,6 +190,21 @@ test("rejects expired sessions at the exact deadline", () => {
   expectAuthError(() => harness.adapter.authorize(session.sessionId), "session_unavailable");
 });
 
+test("prunes all expired sessions when the adapter is used after expiry", () => {
+  const harness = createHarness();
+  const firstChallenge = harness.adapter.beginLogin(DEMO_IDENTITIES[0]!.id);
+  const firstSession = harness.adapter.verifyCode(firstChallenge.identityId, firstChallenge.challengeId, firstChallenge.demoCodeHint);
+  const secondChallenge = harness.adapter.beginLogin(DEMO_IDENTITIES[1]!.id);
+  const secondSession = harness.adapter.verifyCode(secondChallenge.identityId, secondChallenge.challengeId, secondChallenge.demoCodeHint);
+  const storedSessions = Reflect.get(harness.adapter, "sessions") as Map<string, unknown>;
+
+  assert.equal(storedSessions.size, 2);
+  harness.advance(30 * MINUTE);
+  assert.equal(harness.adapter.getSession(firstSession.sessionId), null);
+  assert.equal(storedSessions.size, 0);
+  assert.equal(harness.adapter.getSession(secondSession.sessionId), null);
+});
+
 test("sign-out invalidates only the selected session", () => {
   const { adapter } = createHarness();
   const firstChallenge = adapter.beginLogin(DEMO_IDENTITIES[0]!.id);

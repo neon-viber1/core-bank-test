@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 export type DemoRole = "customer" | "operations";
 
 export interface DemoIdentity {
@@ -110,16 +108,20 @@ export class DemoAuthAdapter {
   }
 
   beginLogin(identityId: string): LoginChallenge {
+    const now = this.now();
+    this.pruneExpiredSessions(now);
     this.requireIdentity(identityId);
-    const challenge = this.createChallenge(identityId, this.now());
+    const challenge = this.createChallenge(identityId, now);
     this.challenges.set(identityId, challenge);
     return this.toPublicChallenge(challenge);
   }
 
   verifyCode(identityId: string, challengeId: string, submittedCode: string): DemoSession {
+    const now = this.now();
+    this.pruneExpiredSessions(now);
     this.requireIdentity(identityId);
     const challenge = this.getCurrentChallenge(identityId, challengeId);
-    this.assertChallengeUsable(challenge);
+    this.assertChallengeUsable(challenge, now);
 
     if (submittedCode !== challenge.code) {
       challenge.attempts += 1;
@@ -132,41 +134,41 @@ export class DemoAuthAdapter {
     challenge.consumed = true;
     const identity = this.requireIdentity(identityId);
     const session: DemoSession = Object.freeze({
-      sessionId: randomUUID(),
+      sessionId: globalThis.crypto.randomUUID(),
       customerId: identity.id,
       role: identity.role,
-      expiresAt: this.now() + SESSION_LIFETIME_MS,
+      expiresAt: now + SESSION_LIFETIME_MS,
     });
     this.sessions.set(session.sessionId, session);
     return session;
   }
 
   resendCode(identityId: string, challengeId: string): LoginChallenge {
+    const now = this.now();
+    this.pruneExpiredSessions(now);
     this.requireIdentity(identityId);
     const current = this.getCurrentChallenge(identityId, challengeId);
     if (current.consumed) {
       throw new AuthError("challenge_consumed", "A consumed demo code cannot be resent.");
     }
-    if (this.now() < current.resendAvailableAt) {
+    if (now < current.resendAvailableAt) {
       throw new AuthError("resend_cooldown", "Wait until the 30-second resend cooldown ends.");
     }
 
-    const replacement = this.createChallenge(identityId, this.now());
+    const replacement = this.createChallenge(identityId, now);
     this.challenges.set(identityId, replacement);
     return this.toPublicChallenge(replacement);
   }
 
   getSession(sessionId: string): DemoSession | null {
+    const now = this.now();
+    this.pruneExpiredSessions(now);
     const session = this.sessions.get(sessionId);
-    if (!session) return null;
-    if (this.now() >= session.expiresAt) {
-      this.sessions.delete(sessionId);
-      return null;
-    }
-    return session;
+    return session ?? null;
   }
 
   signOut(sessionId: string): void {
+    this.pruneExpiredSessions(this.now());
     this.sessions.delete(sessionId);
   }
 
@@ -226,15 +228,21 @@ export class DemoAuthAdapter {
     return challenge;
   }
 
-  private assertChallengeUsable(challenge: ChallengeState): void {
+  private assertChallengeUsable(challenge: ChallengeState, now: number): void {
     if (challenge.consumed) {
       throw new AuthError("challenge_consumed", "This demo code has already been used.");
     }
-    if (this.now() >= challenge.expiresAt) {
+    if (now >= challenge.expiresAt) {
       throw new AuthError("challenge_expired", "The demo code has expired.");
     }
     if (challenge.attempts >= MAX_WRONG_ATTEMPTS) {
       throw new AuthError("challenge_locked", "The demo code challenge is locked after three incorrect attempts.");
+    }
+  }
+
+  private pruneExpiredSessions(now: number): void {
+    for (const [sessionId, session] of this.sessions) {
+      if (now >= session.expiresAt) this.sessions.delete(sessionId);
     }
   }
 
