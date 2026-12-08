@@ -4,8 +4,8 @@ This folder contains a deterministic, in-memory fixture repository. It does not 
 
 ## Requirements
 
-- Node.js 22 or newer, for the built-in test runner and TypeScript type stripping.
-- TypeScript 5 or newer to run the optional standalone typecheck. No package manifest or shared package configuration is required for the fixture tests.
+- Node.js 22.6 or newer, for the built-in test runner and `--experimental-strip-types` support.
+- TypeScript 5.4 or newer to run the optional standalone typecheck with `--module preserve`. No package manifest or shared package configuration is required for the fixture tests.
 
 ## Run the fixture tests
 
