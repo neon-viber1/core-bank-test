@@ -1,0 +1,6 @@
+
+> core-bank-auth-toolchain@1.0.0 typecheck /tmp/core-bank-auth-toolchain
+> tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --noUnusedLocals --noUnusedParameters --noImplicitOverride --noFallthroughCasesInSwitch --forceConsistentCasingInFileNames --skipLibCheck --types node --typeRoots /tmp/core-bank-auth-toolchain/node_modules/@types $CORE_BANK_ROOT/src/mocks/auth.ts $CORE_BANK_ROOT/src/mocks/__tests__/auth.test.ts
+
+
+Toolchain: Node v22.23.5, pnpm 9.14.2, TypeScript 5.9.3, esbuild 0.25.5
