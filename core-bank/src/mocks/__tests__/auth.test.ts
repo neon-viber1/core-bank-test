@@ -22,6 +22,17 @@ function expectAuthError(action: () => unknown, code: AuthError["code"]): void {
   assert.throws(action, (error: unknown) => error instanceof AuthError && error.code === code);
 }
 
+function withCrypto(crypto: unknown, action: () => void): void {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: crypto });
+  try {
+    action();
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor);
+    else Reflect.deleteProperty(globalThis, "crypto");
+  }
+}
+
 test("exposes conspicuously synthetic customer and operations identities", () => {
   assert.equal(DEMO_IDENTITIES.length, 3);
   assert.match(DEMO_IDENTITIES[0]!.displayName, /Ray Penber.*DEMO USER/);
@@ -52,6 +63,45 @@ test("session IDs are not sequential bearer credentials", () => {
   assert.notEqual(operationsSession.sessionId, "demo-session-2");
   expectAuthError(() => adapter.authorize("demo-session-2", { role: "operations" }), "session_unavailable");
   assert.equal(adapter.authorize(operationsSession.sessionId, { role: "operations" }).role, "operations");
+});
+
+test("creates sessions with getRandomValues when randomUUID is unavailable", () => {
+  const { adapter } = createHarness();
+  const challenge = adapter.beginLogin(DEMO_IDENTITIES[0]!.id);
+  const browserCrypto = {
+    getRandomValues: (values: Uint8Array) => {
+      values.forEach((_, index) => { values[index] = index; });
+      return values;
+    },
+  };
+
+  withCrypto(browserCrypto, () => {
+    const session = adapter.verifyCode(challenge.identityId, challenge.challengeId, challenge.demoCodeHint);
+    assert.match(session.sessionId, /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/);
+    assert.equal(session.sessionId[14], "4");
+    assert.match(session.sessionId[19]!, /[89ab]/);
+  });
+});
+
+test("leaves a correct-code challenge unconsumed if session randomness is unavailable or fails", () => {
+  const { adapter } = createHarness();
+  const challenge = adapter.beginLogin(DEMO_IDENTITIES[0]!.id);
+
+  const unavailableSources = [
+    {},
+    { getRandomValues: () => { throw new Error("random source failed"); } },
+  ];
+  for (const crypto of unavailableSources) {
+    withCrypto(crypto, () => {
+      expectAuthError(
+        () => adapter.verifyCode(challenge.identityId, challenge.challengeId, challenge.demoCodeHint),
+        "session_id_unavailable",
+      );
+    });
+  }
+
+  const session = adapter.verifyCode(challenge.identityId, challenge.challengeId, challenge.demoCodeHint);
+  assert.equal(session.role, "customer");
 });
 
 test("repeated generated code values do not exhaust allocation", () => {

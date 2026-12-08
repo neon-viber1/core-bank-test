@@ -11,7 +11,7 @@ This package provides an in-memory, simulation-only login adapter. It does not u
 - Demo codes are six digits, expire five minutes after issuance, and lock after three incorrect attempts.
 - Resend is allowed after a 30-second cooldown. It replaces the challenge and code; resend is permitted for expired or locked challenges, but not consumed ones.
 - A code can issue one session only. Beginning another login or resetting the adapter invalidates existing challenges.
-- Sessions expire after 30 minutes. Session IDs use browser Web Crypto, `getSession()` rejects expired sessions and prunes all expired sessions, `signOut(sessionId)` removes only that session, and `authorize()` enforces customer ownership and role requirements.
+- Sessions expire after 30 minutes. Session IDs use browser Web Crypto `getRandomValues()` so they work where `randomUUID()` is unavailable. If cryptographic randomness is unavailable, verification fails without consuming the code. `getSession()` rejects expired sessions and prunes all expired sessions, `signOut(sessionId)` removes only that session, and `authorize()` enforces customer ownership and role requirements.
 - `reset()` clears challenge/session state while retaining the fixed demo identities. Challenge IDs remain unique during the process, and each identity receives a code different from its immediately previous code, including across reset. Older codes may recur later, but cannot be used without their invalidated challenge ID.
 
 ## Local use

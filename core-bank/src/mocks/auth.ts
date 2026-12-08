@@ -31,6 +31,7 @@ export type AuthErrorCode =
   | "challenge_consumed"
   | "session_expired"
   | "session_unavailable"
+  | "session_id_unavailable"
   | "forbidden";
 
 export class AuthError extends Error {
@@ -131,15 +132,15 @@ export class DemoAuthAdapter {
       throw new AuthError("invalid_code", "The demo code is incorrect.");
     }
 
-    challenge.consumed = true;
     const identity = this.requireIdentity(identityId);
     const session: DemoSession = Object.freeze({
-      sessionId: globalThis.crypto.randomUUID(),
+      sessionId: this.createSessionId(),
       customerId: identity.id,
       role: identity.role,
       expiresAt: now + SESSION_LIFETIME_MS,
     });
     this.sessions.set(session.sessionId, session);
+    challenge.consumed = true;
     return session;
   }
 
@@ -212,6 +213,24 @@ export class DemoAuthAdapter {
     }
     if (candidate !== previousCode) return candidate;
     return String((Number(candidate) + 1) % 1_000_000).padStart(6, "0");
+  }
+
+  private createSessionId(): string {
+    const cryptoApi = globalThis.crypto as Crypto | undefined;
+    if (typeof cryptoApi?.getRandomValues !== "function") {
+      throw new AuthError("session_id_unavailable", "Cryptographic randomness is unavailable for this demo session.");
+    }
+
+    let bytes: Uint8Array;
+    try {
+      bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+    } catch {
+      throw new AuthError("session_id_unavailable", "Cryptographic randomness is unavailable for this demo session.");
+    }
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
 
   private requireIdentity(identityId: string): DemoIdentity {
