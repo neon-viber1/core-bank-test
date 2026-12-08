@@ -4,3 +4,4 @@
 
 
 Toolchain: Node v22.23.5, pnpm 9.14.2, TypeScript 5.9.3, esbuild 0.25.5
+playwright

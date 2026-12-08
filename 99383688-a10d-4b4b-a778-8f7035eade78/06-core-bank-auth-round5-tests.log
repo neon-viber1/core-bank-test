@@ -6,123 +6,135 @@ TAP version 13
 # Subtest: exposes conspicuously synthetic customer and operations identities
 ok 1 - exposes conspicuously synthetic customer and operations identities
   ---
-  duration_ms: 2.560762
+  duration_ms: 1.836939
   type: 'test'
   ...
 # Subtest: issues and consumes a hinted code for either customer and operations identity
 ok 2 - issues and consumes a hinted code for either customer and operations identity
   ---
-  duration_ms: 1.642197
+  duration_ms: 2.352956
   type: 'test'
   ...
 # Subtest: session IDs are not sequential bearer credentials
 ok 3 - session IDs are not sequential bearer credentials
   ---
-  duration_ms: 1.068114
+  duration_ms: 0.999931
+  type: 'test'
+  ...
+# Subtest: creates sessions with getRandomValues when randomUUID is unavailable
+ok 4 - creates sessions with getRandomValues when randomUUID is unavailable
+  ---
+  duration_ms: 0.508941
+  type: 'test'
+  ...
+# Subtest: leaves a correct-code challenge unconsumed if session randomness is unavailable or fails
+ok 5 - leaves a correct-code challenge unconsumed if session randomness is unavailable or fails
+  ---
+  duration_ms: 0.593353
   type: 'test'
   ...
 # Subtest: repeated generated code values do not exhaust allocation
-ok 4 - repeated generated code values do not exhaust allocation
+ok 6 - repeated generated code values do not exhaust allocation
   ---
-  duration_ms: 0.705553
+  duration_ms: 0.499656
   type: 'test'
   ...
 # Subtest: rejects an unknown identity
-ok 5 - rejects an unknown identity
+ok 7 - rejects an unknown identity
   ---
-  duration_ms: 0.363256
+  duration_ms: 0.309068
   type: 'test'
   ...
 # Subtest: rejects wrong codes and locks after the third attempt
-ok 6 - rejects wrong codes and locks after the third attempt
+ok 8 - rejects wrong codes and locks after the third attempt
   ---
-  duration_ms: 0.559985
+  duration_ms: 0.315625
   type: 'test'
   ...
 # Subtest: accepts the code immediately before expiry and rejects it at the deadline
-ok 7 - accepts the code immediately before expiry and rejects it at the deadline
+ok 9 - accepts the code immediately before expiry and rejects it at the deadline
   ---
-  duration_ms: 0.44446
+  duration_ms: 0.8144
   type: 'test'
   ...
 # Subtest: consumes a challenge once and does not issue a second session on replay
-ok 8 - consumes a challenge once and does not issue a second session on replay
+ok 10 - consumes a challenge once and does not issue a second session on replay
   ---
-  duration_ms: 0.47236
+  duration_ms: 0.900648
   type: 'test'
   ...
 # Subtest: a new login invalidates the previous challenge for that identity
-ok 9 - a new login invalidates the previous challenge for that identity
+ok 11 - a new login invalidates the previous challenge for that identity
   ---
-  duration_ms: 1.082931
+  duration_ms: 0.352943
   type: 'test'
   ...
 # Subtest: requires the current challenge identity and isolates challenges by customer
-ok 10 - requires the current challenge identity and isolates challenges by customer
+ok 12 - requires the current challenge identity and isolates challenges by customer
   ---
-  duration_ms: 1.008559
+  duration_ms: 0.296769
   type: 'test'
   ...
 # Subtest: rejects resend just before cooldown and replaces the code exactly at cooldown
-ok 11 - rejects resend just before cooldown and replaces the code exactly at cooldown
+ok 13 - rejects resend just before cooldown and replaces the code exactly at cooldown
   ---
-  duration_ms: 0.503667
+  duration_ms: 0.3702
   type: 'test'
   ...
 # Subtest: allows resend after expiry and lockout
-ok 12 - allows resend after expiry and lockout
+ok 14 - allows resend after expiry and lockout
   ---
-  duration_ms: 0.362259
+  duration_ms: 0.405155
   type: 'test'
   ...
 # Subtest: does not allow resend after consumption
-ok 13 - does not allow resend after consumption
+ok 15 - does not allow resend after consumption
   ---
-  duration_ms: 0.172942
+  duration_ms: 0.254501
   type: 'test'
   ...
 # Subtest: refuses stale codes across login, resend and adapter reset
-ok 14 - refuses stale codes across login, resend and adapter reset
+ok 16 - refuses stale codes across login, resend and adapter reset
   ---
-  duration_ms: 0.321194
+  duration_ms: 0.276331
   type: 'test'
   ...
 # Subtest: rejects expired sessions at the exact deadline
-ok 15 - rejects expired sessions at the exact deadline
+ok 17 - rejects expired sessions at the exact deadline
   ---
-  duration_ms: 0.198031
+  duration_ms: 0.249615
   type: 'test'
   ...
 # Subtest: prunes all expired sessions when the adapter is used after expiry
-ok 16 - prunes all expired sessions when the adapter is used after expiry
+ok 18 - prunes all expired sessions when the adapter is used after expiry
   ---
-  duration_ms: 0.168727
+  duration_ms: 0.228465
   type: 'test'
   ...
 # Subtest: sign-out invalidates only the selected session
-ok 17 - sign-out invalidates only the selected session
+ok 19 - sign-out invalidates only the selected session
   ---
-  duration_ms: 0.178057
+  duration_ms: 0.23917
   type: 'test'
   ...
 # Subtest: reset clears challenges and sessions while preserving synthetic identities
-ok 18 - reset clears challenges and sessions while preserving synthetic identities
+ok 20 - reset clears challenges and sessions while preserving synthetic identities
   ---
-  duration_ms: 0.85373
+  duration_ms: 0.628874
   type: 'test'
   ...
 # Subtest: authorizes customer ownership and keeps operations role isolated
-ok 19 - authorizes customer ownership and keeps operations role isolated
+ok 21 - authorizes customer ownership and keeps operations role isolated
   ---
-  duration_ms: 0.455433
+  duration_ms: 0.429191
   type: 'test'
   ...
-1..19
-# tests 19
+1..21
+# tests 21
 # suites 0
-# pass 19
+# pass 21
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 488.575985
+# duration_ms 408.594382
