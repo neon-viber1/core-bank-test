@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 export type DemoRole = "customer" | "operations";
 
 export interface DemoIdentity {
@@ -84,7 +86,6 @@ export const DEMO_IDENTITIES: readonly DemoIdentity[] = Object.freeze([
 ]);
 
 let globalChallengeSequence = 0;
-let globalSessionSequence = 0;
 
 export class DemoAuthAdapter {
   private readonly now: () => number;
@@ -92,7 +93,7 @@ export class DemoAuthAdapter {
   private readonly identities = new Map(DEMO_IDENTITIES.map((identity) => [identity.id, identity]));
   private readonly challenges = new Map<string, ChallengeState>();
   private readonly sessions = new Map<string, DemoSession>();
-  private readonly issuedCodes = new Set<string>();
+  private readonly lastCodes = new Map<string, string>();
   private fallbackCodeSequence = 246810;
 
   constructor(options: AuthAdapterOptions = {}) {
@@ -131,7 +132,7 @@ export class DemoAuthAdapter {
     challenge.consumed = true;
     const identity = this.requireIdentity(identityId);
     const session: DemoSession = Object.freeze({
-      sessionId: `demo-session-${++globalSessionSequence}`,
+      sessionId: randomUUID(),
       customerId: identity.id,
       role: identity.role,
       expiresAt: this.now() + SESSION_LIFETIME_MS,
@@ -189,7 +190,8 @@ export class DemoAuthAdapter {
   }
 
   private createChallenge(identityId: string, createdAt: number): ChallengeState {
-    const code = this.createUnusedCode();
+    const code = this.createDistinctCode(this.lastCodes.get(identityId));
+    this.lastCodes.set(identityId, code);
     return {
       challengeId: `demo-challenge-${++globalChallengeSequence}`,
       identityId,
@@ -201,18 +203,13 @@ export class DemoAuthAdapter {
     };
   }
 
-  private createUnusedCode(): string {
-    for (let attempt = 0; attempt < 1_000_000; attempt += 1) {
-      const candidate = this.generateCode();
-      if (!/^\d{6}$/.test(candidate)) {
-        throw new AuthError("invalid_code", "The demo code generator must return six digits.");
-      }
-      if (!this.issuedCodes.has(candidate)) {
-        this.issuedCodes.add(candidate);
-        return candidate;
-      }
+  private createDistinctCode(previousCode?: string): string {
+    const candidate = this.generateCode();
+    if (!/^\d{6}$/.test(candidate)) {
+      throw new AuthError("invalid_code", "The demo code generator must return six digits.");
     }
-    throw new Error("The demo code space is exhausted for this adapter.");
+    if (candidate !== previousCode) return candidate;
+    return String((Number(candidate) + 1) % 1_000_000).padStart(6, "0");
   }
 
   private requireIdentity(identityId: string): DemoIdentity {

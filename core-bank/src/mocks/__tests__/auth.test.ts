@@ -41,6 +41,40 @@ test("issues and consumes a hinted code for either customer and operations ident
   }
 });
 
+test("session IDs are not sequential bearer credentials", () => {
+  const { adapter } = createHarness();
+  const customerChallenge = adapter.beginLogin(DEMO_IDENTITIES[0]!.id);
+  const operationsChallenge = adapter.beginLogin(DEMO_IDENTITIES[2]!.id);
+  const customerSession = adapter.verifyCode(customerChallenge.identityId, customerChallenge.challengeId, customerChallenge.demoCodeHint);
+  const operationsSession = adapter.verifyCode(operationsChallenge.identityId, operationsChallenge.challengeId, operationsChallenge.demoCodeHint);
+
+  assert.notEqual(customerSession.sessionId, "demo-session-1");
+  assert.notEqual(operationsSession.sessionId, "demo-session-2");
+  expectAuthError(() => adapter.authorize("demo-session-2", { role: "operations" }), "session_unavailable");
+  assert.equal(adapter.authorize(operationsSession.sessionId, { role: "operations" }).role, "operations");
+});
+
+test("repeated generated code values do not exhaust allocation", () => {
+  let currentTime = 1_800_000_000_000;
+  const adapter = createDemoAuthAdapter({
+    now: () => currentTime,
+    generateCode: () => "777777",
+  });
+  let challenge = adapter.beginLogin(DEMO_IDENTITIES[0]!.id);
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    currentTime += 1;
+    const replacement = adapter.beginLogin(challenge.identityId);
+    assert.notEqual(replacement.demoCodeHint, challenge.demoCodeHint);
+    challenge = replacement;
+  }
+
+  assert.equal(adapter.verifyCode(challenge.identityId, challenge.challengeId, challenge.demoCodeHint).role, "customer");
+  adapter.reset();
+  const afterReset = adapter.beginLogin(challenge.identityId);
+  assert.notEqual(afterReset.demoCodeHint, challenge.demoCodeHint);
+});
+
 test("rejects an unknown identity", () => {
   const { adapter } = createHarness();
   expectAuthError(() => adapter.beginLogin("real-customer"), "unknown_identity");

@@ -12,8 +12,22 @@ This package provides an in-memory, simulation-only login adapter. It does not u
 - Resend is allowed after a 30-second cooldown. It replaces the challenge and code; resend is permitted for expired or locked challenges, but not consumed ones.
 - A code can issue one session only. Beginning another login or resetting the adapter invalidates existing challenges.
 - Sessions expire after 30 minutes. `getSession()` rejects expired sessions, `signOut(sessionId)` removes only that session, and `authorize()` enforces customer ownership and role requirements.
-- `reset()` clears challenge/session state while retaining the fixed demo identities. Challenge IDs and issued codes are not reused by an adapter during its lifetime, including across reset.
+- `reset()` clears challenge/session state while retaining the fixed demo identities. Challenge IDs remain unique during the process, and each identity receives a code different from its immediately previous code, including across reset. Older codes may recur later, but cannot be used without their invalidated challenge ID.
 
 ## Local use
 
-From `core-bank/`, run `pnpm install`, `pnpm test`, and `pnpm typecheck`. Tests inject a clock and deterministic code generator. Consumers can create an adapter with `createDemoAuthAdapter({ now, generateCode })`; omit both options for the default simulated behavior.
+The source snapshot does not include the foundation package manifest or shared TypeScript configuration, so this story does not add either. Run the focused tests with a temporary toolchain outside the repository:
+
+```sh
+export CORE_BANK_ROOT="$(pwd)"
+mkdir -p /tmp/core-bank-auth-toolchain
+cd /tmp/core-bank-auth-toolchain
+pnpm init
+pnpm add -D tsx@4.23.15 typescript@5.9.3 @types/node@22.20.7
+pnpm pkg set 'scripts.test=tsx --test "$CORE_BANK_ROOT"/src/mocks/__tests__/*.test.ts'
+pnpm pkg set 'scripts.typecheck=tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --noUnusedLocals --noUnusedParameters --noImplicitOverride --noFallthroughCasesInSwitch --forceConsistentCasingInFileNames --skipLibCheck --types node --typeRoots /tmp/core-bank-auth-toolchain/node_modules/@types "$CORE_BANK_ROOT"/src/mocks/auth.ts "$CORE_BANK_ROOT"/src/mocks/__tests__/auth.test.ts'
+pnpm test
+pnpm typecheck
+```
+
+Tests inject a clock and deterministic code generator. Consumers can create an adapter with `createDemoAuthAdapter({ now, generateCode })`; omit both options for the default simulated behavior.
