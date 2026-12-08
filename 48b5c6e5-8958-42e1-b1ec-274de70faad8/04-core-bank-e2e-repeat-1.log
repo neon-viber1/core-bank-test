@@ -1,0 +1,39 @@
+
+> @core-bank/synthetic-e2e@ test /workspace/core-bank/tests/e2e
+> playwright test
+
+[WebServer] (node:5015) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:5028) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] 
+[WebServer]   dist/client.js  17.6kb
+[WebServer] 
+[WebServer] ⚡ Done in 5ms
+[WebServer] (node:5064) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:5080) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 14 tests using 1 worker
+
+(node:5092) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › test/walkthrough.spec.ts:6:1 › walks from demo sign-in to a €25 receipt and safely repeats it (2.3s)
+  ✓   2 [chromium] › test/walkthrough.spec.ts:78:1 › rapid identical submits share one payment; a changed payload conflicts (60ms)
+  ✓   3 [chromium] › test/walkthrough.spec.ts:97:1 › rejects expired and invalid codes, then expires sessions (60ms)
+  ✓   4 [chromium] › test/walkthrough.spec.ts:112:1 › insufficient funds and changed ownership cannot mutate another customer account (39ms)
+  ✓   5 [chromium] › test/walkthrough.spec.ts:128:1 › simulated rail timeout keeps values and retry posts exactly once (1.2s)
+  ✓   6 [chromium] › test/walkthrough.spec.ts:152:1 › cancellation releases available balance without creating postings (55ms)
+  ✓   7 [chromium] › test/walkthrough.spec.ts:172:1 › operations audit is read-only, customers stay isolated, and reset restores fixtures (624ms)
+(node:5195) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   8 [mobile-chromium] › test/walkthrough.spec.ts:6:1 › walks from demo sign-in to a €25 receipt and safely repeats it (2.4s)
+  ✓   9 [mobile-chromium] › test/walkthrough.spec.ts:78:1 › rapid identical submits share one payment; a changed payload conflicts (65ms)
+  ✓  10 [mobile-chromium] › test/walkthrough.spec.ts:97:1 › rejects expired and invalid codes, then expires sessions (64ms)
+  ✓  11 [mobile-chromium] › test/walkthrough.spec.ts:112:1 › insufficient funds and changed ownership cannot mutate another customer account (43ms)
+  ✓  12 [mobile-chromium] › test/walkthrough.spec.ts:128:1 › simulated rail timeout keeps values and retry posts exactly once (1.1s)
+  ✓  13 [mobile-chromium] › test/walkthrough.spec.ts:152:1 › cancellation releases available balance without creating postings (53ms)
+  ✓  14 [mobile-chromium] › test/walkthrough.spec.ts:172:1 › operations audit is read-only, customers stay isolated, and reset restores fixtures (667ms)
+
+  14 passed (16.0s)

@@ -1,0 +1,8 @@
+
+> @core-bank/synthetic-e2e@ build /workspace/core-bank/tests/e2e
+> tsc --noEmit && esbuild src/client.ts --bundle --format=esm --outfile=dist/client.js
+
+
+  dist/client.js  17.6kb
+
+⚡ Done in 6ms
