@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createFreshStore, type DemoSession } from '../../mocks/repository/index.ts';
 import { createIdempotencyKeyManager, createMockTransferAdapter, TransferError, type TransferPayload } from '../../mocks/transfers/adapter.ts';
 import { createTransferPayload, formatEuro, parseEuroAmount, validateTransfer, type TransferValues } from './transfer.ts';
 
@@ -10,7 +11,14 @@ const completeValues: TransferValues = {
   reference: 'Rent',
 };
 
-test('converts EUR text to safe integer minor units without floating point', () => {
+function createSession(customerId = 'customer-ray-01', role: DemoSession['role'] = 'customer', expiresAt = new Date(Date.now() + 60_000).toISOString()) {
+  const store = createFreshStore();
+  const session: DemoSession = { customerId, role, expiresAt };
+  store.sessions.push(session);
+  return { store, session };
+}
+
+test('converts EUR text to safe integer minor units and formats large values without losing cents', () => {
   assert.deepEqual(parseEuroAmount('25.00'), { minor: 2500, currency: 'EUR' });
   assert.deepEqual(parseEuroAmount('25,5'), { minor: 2550, currency: 'EUR' });
   assert.deepEqual(parseEuroAmount('0.01'), { minor: 1, currency: 'EUR' });
@@ -20,8 +28,11 @@ test('converts EUR text to safe integer minor units without floating point', () 
   assert.equal(parseEuroAmount('1e3'), null);
   assert.equal(parseEuroAmount('90071992547409.92'), null);
   assert.deepEqual(parseEuroAmount('90071992547409.91'), { minor: Number.MAX_SAFE_INTEGER, currency: 'EUR' });
+  assert.deepEqual(parseEuroAmount(`${'0'.repeat(100)}25.00`), { minor: 2500, currency: 'EUR' });
   assert.equal(parseEuroAmount('not money'), null);
   assert.equal(formatEuro({ minor: 2500, currency: 'EUR' }), '€25.00');
+  assert.equal(formatEuro({ minor: 9007199254740987, currency: 'EUR' }), '€90,071,992,547,409.87');
+  assert.equal(formatEuro({ minor: 9007199254740988, currency: 'EUR' }), '€90,071,992,547,409.88');
 });
 
 test('requires source, beneficiary and valid amount, while keeping the original values available for correction', () => {
@@ -46,7 +57,8 @@ test('builds the reviewed transfer payload and preserves values for back navigat
 });
 
 test('provides an explicit simulated quote', async () => {
-  const adapter = createMockTransferAdapter();
+  const { store } = createSession();
+  const adapter = createMockTransferAdapter({ store });
   assert.deepEqual(await adapter.quote(), {
     fee: { minor: 0, currency: 'EUR' },
     deliveryEstimate: '1 business day',
@@ -54,28 +66,53 @@ test('provides an explicit simulated quote', async () => {
   });
 });
 
-test('an ambiguous timeout retries with the same key and payload and returns the original receipt', async () => {
-  const adapter = createMockTransferAdapter({ timeoutOnce: true });
+test('an ambiguous timeout retries with the same key and payload and reserves available funds once', async () => {
+  const { store, session } = createSession();
+  const adapter = createMockTransferAdapter({ store, timeoutOnce: true });
   const payload = createTransferPayload(completeValues);
   const key = 'stable-key';
-  await assert.rejects(adapter.submit({ customerId: 'customer-ray-01', idempotencyKey: key, payload }), { code: 'timeout' });
-  const receipt = await adapter.submit({ customerId: 'customer-ray-01', idempotencyKey: key, payload });
+  const account = store.accounts.find((item) => item.id === payload.sourceAccountId)!;
+  await assert.rejects(adapter.submit({ session, idempotencyKey: key, payload }), { code: 'timeout' });
+  assert.equal(account.availableBalance.minor, 247_500);
+  assert.equal(account.currentBalance.minor, 250_000);
+  const receipt = await adapter.submit({ session, idempotencyKey: key, payload });
   assert.equal(receipt.paymentReference, 'PAY-000001');
   assert.equal(receipt.status, 'Pending');
-  assert.deepEqual(await adapter.submit({ customerId: 'customer-ray-01', idempotencyKey: key, payload }), receipt);
+  assert.deepEqual(await adapter.submit({ session, idempotencyKey: key, payload }), receipt);
+  assert.equal(account.availableBalance.minor, 247_500);
 });
 
-test('repeated confirmation returns the original payment reference', async () => {
-  const adapter = createMockTransferAdapter();
+test('a new journey with identical details gets a fresh idempotency key and transfer reference', async () => {
+  let nextKey = 0;
+  const keys = createIdempotencyKeyManager(() => `key-${++nextKey}`);
+  const { store, session } = createSession();
+  const adapter = createMockTransferAdapter({ store });
+  const payload: TransferPayload = createTransferPayload(completeValues);
+  const firstKey = keys.forTransfer(session.customerId, payload);
+  assert.equal(keys.forTransfer(session.customerId, payload), firstKey);
+  const first = await adapter.submit({ session, idempotencyKey: firstKey, payload });
+  keys.clear();
+  const secondKey = keys.forTransfer(session.customerId, payload);
+  assert.notEqual(secondKey, firstKey);
+  const second = await adapter.submit({ session, idempotencyKey: secondKey, payload });
+  assert.equal(first.paymentReference, 'PAY-000001');
+  assert.equal(second.paymentReference, 'PAY-000002');
+  assert.equal(store.accounts.find((item) => item.id === payload.sourceAccountId)!.availableBalance.minor, 245_000);
+});
+
+test('same-key duplicate confirmation returns the original reference without reserving funds twice', async () => {
+  const { store, session } = createSession();
+  const adapter = createMockTransferAdapter({ store });
   const payload = createTransferPayload(completeValues);
-  const request = { customerId: 'customer-ray-01', idempotencyKey: 'repeat-key', payload };
+  const request = { session, idempotencyKey: 'repeat-key', payload };
   const first = await adapter.submit(request);
   const duplicate = await adapter.submit(request);
   assert.strictEqual(duplicate, first);
   assert.equal(duplicate.paymentReference, 'PAY-000001');
+  assert.equal(store.accounts.find((item) => item.id === payload.sourceAccountId)!.availableBalance.minor, 247_500);
 });
 
-test('changed transfer details receive a new key and cannot reuse a prior confirmation key', async () => {
+test('changed transfer details cannot reuse a prior confirmation key', async () => {
   let nextKey = 0;
   const keys = createIdempotencyKeyManager(() => `key-${++nextKey}`);
   const original: TransferPayload = createTransferPayload(completeValues);
@@ -84,24 +121,83 @@ test('changed transfer details receive a new key and cannot reuse a prior confir
   assert.equal(keys.forTransfer('customer-ray-01', original), 'key-1');
   assert.equal(keys.forTransfer('customer-ray-01', changed), 'key-2');
 
-  const adapter = createMockTransferAdapter();
-  await adapter.submit({ customerId: 'customer-ray-01', idempotencyKey: 'shared', payload: original });
-  await assert.rejects(adapter.submit({ customerId: 'customer-ray-01', idempotencyKey: 'shared', payload: changed }), { code: 'conflict' });
+  const { store, session } = createSession();
+  const adapter = createMockTransferAdapter({ store });
+  await adapter.submit({ session, idempotencyKey: 'shared', payload: original });
+  await assert.rejects(adapter.submit({ session, idempotencyKey: 'shared', payload: changed }), { code: 'conflict' });
 });
 
-test('presents insufficient funds, session expiry and access denial as failures', async (context) => {
-  const adapter = createMockTransferAdapter();
-  const payload = createTransferPayload(completeValues);
-  for (const [outcome, expectedCode] of [
-    ['insufficient_funds', 'insufficient_funds'],
-    ['session_expired', 'session_expired'],
-    ['access_denied', 'access_denied'],
-  ] as const) {
+test('session expiry and access denial take precedence over replay after an ambiguous timeout', async (context) => {
+  for (const outcome of ['session_expired', 'access_denied'] as const) {
     await context.test(outcome, async () => {
-      await assert.rejects(
-        adapter.submit({ customerId: 'customer-ray-01', idempotencyKey: outcome, payload, outcome }),
-        (error) => error instanceof TransferError && error.code === expectedCode && error.message.length > 0,
-      );
+      const { store, session } = createSession();
+      const adapter = createMockTransferAdapter({ store, timeoutOnce: true });
+      const payload = createTransferPayload(completeValues);
+      const request = { session, idempotencyKey: `retry-${outcome}`, payload };
+      await assert.rejects(adapter.submit(request), { code: 'timeout' });
+      await assert.rejects(adapter.submit({ ...request, outcome }), { code: outcome });
+      const receipt = await adapter.submit(request);
+      assert.equal(receipt.paymentReference, 'PAY-000001');
+      assert.equal(store.accounts.find((item) => item.id === payload.sourceAccountId)!.availableBalance.minor, 247_500);
     });
   }
+});
+
+test('rejects missing, expired, non-customer, and unregistered sessions', async (context) => {
+  const payload = createTransferPayload(completeValues);
+  await context.test('missing session', async () => {
+    const { store } = createSession();
+    const adapter = createMockTransferAdapter({ store });
+    await assert.rejects(adapter.submit({ session: undefined as unknown as DemoSession, idempotencyKey: 'missing', payload }), { code: 'access_denied' });
+  });
+  await context.test('expired session', async () => {
+    const { store, session } = createSession('customer-ray-01', 'customer', new Date(Date.now() - 1_000).toISOString());
+    const adapter = createMockTransferAdapter({ store });
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'expired', payload }), { code: 'session_expired' });
+  });
+  await context.test('operations role', async () => {
+    const { store, session } = createSession('customer-ray-01', 'operations');
+    const adapter = createMockTransferAdapter({ store });
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'operations', payload }), { code: 'access_denied' });
+  });
+  await context.test('unregistered session', async () => {
+    const { store, session } = createSession();
+    const adapter = createMockTransferAdapter({ store });
+    await assert.rejects(adapter.submit({ session: { ...session }, idempotencyKey: 'forged', payload }), { code: 'access_denied' });
+  });
+});
+
+test('rejects cross-customer accounts and beneficiaries', async (context) => {
+  const { store, session } = createSession();
+  const adapter = createMockTransferAdapter({ store });
+  await context.test('foreign source account', async () => {
+    const payload = { ...createTransferPayload(completeValues), sourceAccountId: 'acct-checking-02' };
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'foreign-source', payload }), { code: 'access_denied' });
+  });
+  await context.test('foreign beneficiary', async () => {
+    const payload = { ...createTransferPayload(completeValues), beneficiaryId: 'beneficiary-mara-01' };
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'foreign-beneficiary', payload }), { code: 'access_denied' });
+  });
+  await context.test('replay after ownership changes', async () => {
+    const payload = createTransferPayload(completeValues);
+    await adapter.submit({ session, idempotencyKey: 'ownership-changed', payload });
+    store.accounts.find((item) => item.id === payload.sourceAccountId)!.customerId = 'customer-mara-02';
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'ownership-changed', payload }), { code: 'access_denied' });
+  });
+});
+
+test('prevents insufficient-funds transfer without changing balances', async (context) => {
+  const { store, session } = createSession();
+  const adapter = createMockTransferAdapter({ store });
+  const account = store.accounts.find((item) => item.id === 'acct-checking-01')!;
+  const payload = createTransferPayload({ ...completeValues, amount: '2501.00' });
+  await context.test('actual available balance check', async () => {
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'too-large', payload }), { code: 'insufficient_funds' });
+    assert.equal(account.availableBalance.minor, 250_000);
+    assert.equal(account.currentBalance.minor, 250_000);
+  });
+  await context.test('selected simulated failure', async () => {
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'selected-failure', payload: createTransferPayload(completeValues), outcome: 'insufficient_funds' }), { code: 'insufficient_funds' });
+    assert.equal(account.availableBalance.minor, 250_000);
+  });
 });
