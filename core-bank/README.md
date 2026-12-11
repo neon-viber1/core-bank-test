@@ -4,8 +4,8 @@ A standalone React and TypeScript shell for a fictional banking portal. All acti
 
 ## Requirements
 
-- Node.js 22 or newer
-- pnpm 9.14 or newer
+- Node.js `^22.22.2`, `^24.15.0`, or `>=26.0.0` (the supported versions declared by the locked dependencies)
+- pnpm 9.14.2 or newer
 
 ## Run locally
 
@@ -28,6 +28,7 @@ pnpm build
 ```
 
 `pnpm test:e2e` runs the shell checks in Chromium at desktop and mobile sizes. The UI currently provides a responsive navigation shell and marks unfinished destinations as placeholders.
+Playwright stores test output under the project-local `test-results/` directory; set `PLAYWRIGHT_OUTPUT_DIR` to use a different writable location.
 
 ## Shared mock contracts
 

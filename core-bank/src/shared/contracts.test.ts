@@ -4,6 +4,7 @@ import type {
   BeneficiariesAdapter,
   OperationsAdapter,
   SimulationAdapters,
+  TransferRequest,
   TransfersAdapter,
 } from './contracts';
 import { describe, expect, it } from 'vitest';
@@ -42,5 +43,18 @@ const adapters: SimulationAdapters = { authentication, accounts, beneficiaries, 
 describe('shared adapter contracts', () => {
   it('exposes the shared adapter boundaries for future implementations', () => {
     expect(Object.keys(adapters)).toEqual(['authentication', 'accounts', 'beneficiaries', 'transfers', 'operations']);
+  });
+
+  it('accepts a customer reference and optional scheduled execution time', () => {
+    const request: TransferRequest = {
+      sourceAccountId: 'acct-checking-01',
+      beneficiaryId: 'beneficiary-demo-01',
+      amount: { minor: 2500, currency: 'EUR' },
+      idempotencyKey: 'transfer-demo-001',
+      reference: 'Monthly rent',
+      scheduledFor: '2026-12-15T09:00:00.000Z',
+    };
+
+    expect(request).toMatchObject({ reference: 'Monthly rent', scheduledFor: '2026-12-15T09:00:00.000Z' });
   });
 });

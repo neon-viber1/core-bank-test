@@ -58,6 +58,8 @@ export interface TransferRequest {
   beneficiaryId: string;
   amount: Money;
   idempotencyKey: string;
+  reference: string;
+  scheduledFor?: string;
 }
 
 export interface AuditEvent {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const sections = [
   { id: 'overview', label: 'Overview' },
@@ -11,14 +11,25 @@ const sections = [
 
 type SectionId = (typeof sections)[number]['id'];
 
+function getSectionFromHash(): SectionId {
+  const sectionId = window.location.hash.slice(1);
+  return sections.some(({ id }) => id === sectionId) ? (sectionId as SectionId) : 'overview';
+}
+
 function App() {
-  const [activeSection, setActiveSection] = useState<SectionId>('overview');
+  const [activeSection, setActiveSection] = useState<SectionId>(getSectionFromHash);
   const activeLabel = sections.find(({ id }) => id === activeSection)?.label ?? 'Overview';
+
+  useEffect(() => {
+    const syncSectionFromHash = () => setActiveSection(getSectionFromHash());
+    window.addEventListener('hashchange', syncSectionFromHash);
+    return () => window.removeEventListener('hashchange', syncSectionFromHash);
+  }, []);
 
   return (
     <div className="app-shell">
       <header className="site-header">
-        <a className="brand" href="#overview" onClick={() => setActiveSection('overview')}>
+        <a className="brand" href="#overview">
           <span className="brand-mark" aria-hidden="true">C</span>
           <span className="brand-name">Core Bank</span>
         </a>
@@ -28,7 +39,6 @@ function App() {
               key={id}
               href={`#${id}`}
               aria-current={activeSection === id ? 'page' : undefined}
-              onClick={() => setActiveSection(id)}
             >
               {label}
             </a>
@@ -88,7 +98,7 @@ function App() {
             <p className="eyebrow">FOUNDATION PREVIEW</p>
             <h2 id="placeholder-title">{activeLabel} is a placeholder</h2>
             <p>This destination is part of the simulated portal, but its feature is not implemented yet.</p>
-            <a href="#overview" onClick={() => setActiveSection('overview')}>Back to overview</a>
+            <a href="#overview">Back to overview</a>
           </section>
         )}
 

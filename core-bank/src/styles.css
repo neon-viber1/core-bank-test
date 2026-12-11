@@ -1,7 +1,7 @@
 :root {
-  font-family: 'Aptos', 'Segoe UI', sans-serif;
-  color: #17253d;
-  background: #f5f7fa;
+  font-family: Inter, 'Aptos', 'Segoe UI', sans-serif;
+  color: #182b42;
+  background: #f2f5f8;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -53,7 +53,7 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 11px;
-  color: #152b4d;
+  color: #182b42;
   text-decoration: none;
   flex: 0 0 auto;
 }
@@ -65,14 +65,14 @@ a:focus-visible {
   place-items: center;
   border-radius: 10px;
   color: white;
-  background: #18385d;
-  font-family: 'Aptos Display', 'Segoe UI', sans-serif;
+  background: #14253d;
+  font-family: Inter, 'Aptos', 'Segoe UI', sans-serif;
   font-size: 18px;
   font-weight: 800;
 }
 
 .brand-name {
-  font-family: 'Aptos Display', 'Segoe UI', sans-serif;
+  font-family: Inter, 'Aptos', 'Segoe UI', sans-serif;
   font-size: 16px;
   font-weight: 800;
   letter-spacing: -0.45px;
@@ -145,8 +145,8 @@ a:focus-visible {
   display: flex;
   align-items: center;
   gap: 9px;
-  color: #385e55;
-  background: #eaf4ef;
+  color: #076b63;
+  background: #e3f5ef;
   border-bottom: 1px solid #dcece3;
   font-size: 12px;
 }
@@ -156,14 +156,14 @@ a:focus-visible {
 }
 
 .simulation-banner > span:last-child {
-  color: #5c776e;
+  color: #566880;
 }
 
 .simulation-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #4b9278;
+  background: #076b63;
   box-shadow: 0 0 0 3px #d6eae0;
   margin: 0 2px 0 1px;
 }
@@ -198,7 +198,7 @@ p {
 
 h1,
 h2 {
-  font-family: 'Aptos Display', 'Segoe UI', sans-serif;
+  font-family: Inter, 'Aptos', 'Segoe UI', sans-serif;
 }
 
 .page-heading h1 {
@@ -328,7 +328,7 @@ h2 {
   color: #7b6432;
   background: linear-gradient(145deg, #f8eac8, #ead29a);
   box-shadow: 0 14px 30px rgb(116 94 49 / 12%), inset 0 0 0 1px #fff8e6;
-  font-family: 'Aptos Display', 'Segoe UI', sans-serif;
+  font-family: Inter, 'Aptos', 'Segoe UI', sans-serif;
   font-size: 39px;
   font-weight: 500;
   transform: translate(-50%, -50%);

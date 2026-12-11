@@ -15,4 +15,8 @@ describe('createMoney', () => {
       expect(() => createMoney(minor)).toThrow(TypeError);
     },
   );
+
+  it('rejects non-EUR currency values at runtime', () => {
+    expect(() => createMoney(2500, 'USD')).toThrow(new TypeError('Money currency must be EUR.'));
+  });
 });
