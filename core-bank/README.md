@@ -36,4 +36,15 @@ resetStore();
 const freshStore = getStore();
 ```
 
-This repository is a fixture store, not an authorization boundary. Consumers must enforce session ownership and payment invariants before changing or exposing data.
+The mock repository also exposes `post(legs, options)`, `reserve(accountId, amount)`,
+`release(reservationId)`, `getReservations()` and `reverse(postingGroupId)`. Posting legs
+use EUR safe-integer minor units and must sum to zero. Reservations reduce available
+balance without changing current balance; a posting can consume a matching reservation.
+Reversals append opposite legs linked with `reversalOfPostingGroupId`. Failed operations
+leave history, balances and reservations unchanged. Ledger history entries and stored
+history arrays are immutable; methods return defensive record snapshots. `reset()` and
+`resetStore()` restore the deterministic synthetic fixture and clear reservations.
+
+This repository is a fixture store, not an authorization boundary. Callers must authorize
+the session and account owner and enforce payment workflow rules before invoking ledger
+mutations or exposing records.

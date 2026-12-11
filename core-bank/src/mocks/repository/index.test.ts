@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   createFreshStore,
   createRepository,
+  LedgerError,
   type Money,
   resetStore,
 } from './index.ts';
@@ -88,7 +89,6 @@ test('reset replaces nested data, discards sessions and restores the original fi
   const mutated = repository.getStore();
 
   mutated.accounts[0]!.currentBalance.minor = 1;
-  mutated.ledgerEntries[0]!.amount.minor = 1;
   mutated.beneficiaries[0]!.name = 'Changed beneficiary';
   mutated.sessions.push({
     customerId: 'customer-ray-01',
@@ -111,6 +111,224 @@ test('reset replaces nested data, discards sessions and restores the original fi
   });
   assert.deepEqual(resetStore(), baseline);
 });
+
+test('reserves, posts and reverses a balanced EUR transaction atomically', () => {
+  const repository = createSmallLedger();
+  const reservation = repository.reserve('acct-checking-01', euro(2_500));
+  assert.equal(repository.getStore().accounts[0]!.currentBalance.minor, 10_000);
+  assert.equal(repository.getStore().accounts[0]!.availableBalance.minor, 7_500);
+
+  const posting = repository.post(
+    [
+      { accountId: 'acct-checking-01', amount: euro(-2_500) },
+      { accountId: 'acct-checking-02', amount: euro(2_500) },
+    ],
+    { consumeReservationId: reservation.id, description: 'Synthetic transfer' },
+  );
+  assertPostingIsBalanced(posting);
+  assert.equal(repository.getReservations().length, 0);
+  assert.deepEqual(
+    ledgerAccounts(repository).map(({ currentBalance, availableBalance }) => [
+      currentBalance.minor,
+      availableBalance.minor,
+    ]),
+    [[7_500, 7_500], [4_500, 4_500]],
+  );
+
+  const reversal = repository.reverse(posting.postingGroupId);
+  assertPostingIsBalanced(reversal);
+  assert.equal(reversal.entries.every(
+    ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === posting.postingGroupId,
+  ), true);
+  assert.deepEqual(
+    ledgerAccounts(repository).map(({ currentBalance }) => currentBalance.minor),
+    [10_000, 2_000],
+  );
+  assert.deepEqual(repository.reverse(posting.postingGroupId), reversal);
+  assert.equal(repository.getStore().ledgerEntries.filter(
+    ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === posting.postingGroupId,
+  ).length, 2);
+});
+
+test('aggregates multiple legs for one account before validating balances', () => {
+  const repository = createSmallLedger();
+  const posting = repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-3_000) },
+    { accountId: 'acct-checking-01', amount: euro(1_000) },
+    { accountId: 'acct-checking-02', amount: euro(2_000) },
+  ]);
+
+  assertPostingIsBalanced(posting);
+  assert.deepEqual(
+    ledgerAccounts(repository).map(({ currentBalance }) => currentBalance.minor),
+    [8_000, 4_000],
+  );
+});
+
+test('uses exact integer sums when safe legs have unsafe intermediate totals', () => {
+  const repository = createSmallLedger();
+  const largestSafeMinor = Number.MAX_SAFE_INTEGER;
+  const posting = repository.post([
+    { accountId: 'acct-checking-01', amount: euro(largestSafeMinor) },
+    { accountId: 'acct-checking-02', amount: euro(largestSafeMinor) },
+    { accountId: 'acct-checking-01', amount: euro(-largestSafeMinor) },
+    { accountId: 'acct-checking-02', amount: euro(-largestSafeMinor) },
+  ]);
+
+  assertPostingIsBalanced(posting);
+  assert.deepEqual(
+    ledgerAccounts(repository).map(({ currentBalance }) => currentBalance.minor),
+    [10_000, 2_000],
+  );
+});
+
+test('rejects malformed, unbalanced and unknown-account postings without mutation', () => {
+  const repository = createSmallLedger();
+  const before = ledgerState(repository);
+  const invalidPostings = [
+    [{ accountId: 'acct-checking-01', amount: euro(-1) }, { accountId: 'acct-checking-02', amount: euro(2) }],
+    [{ accountId: 'acct-checking-01', amount: { minor: 1.5, currency: 'EUR' } }, { accountId: 'acct-checking-02', amount: euro(-1.5) }],
+    [{ accountId: 'acct-checking-01', amount: { minor: 1, currency: 'USD' } }, { accountId: 'acct-checking-02', amount: euro(-1) }],
+    [{ accountId: 'acct-checking-01', amount: { minor: Number.MAX_SAFE_INTEGER + 1, currency: 'EUR' } }, { accountId: 'acct-checking-02', amount: euro(-(Number.MAX_SAFE_INTEGER + 1)) }],
+    [{ accountId: 'missing-account', amount: euro(-1) }, { accountId: 'acct-checking-02', amount: euro(1) }],
+    [null, { accountId: 'acct-checking-02', amount: euro(0) }],
+  ] as unknown as Parameters<typeof repository.post>[0][];
+
+  for (const legs of invalidPostings) {
+    assert.throws(() => repository.post(legs), LedgerError);
+    assert.deepEqual(ledgerState(repository), before);
+  }
+});
+
+test('rejects insufficient funds, failed reservation consumption and balance overflow atomically', () => {
+  const repository = createSmallLedger();
+  const releasable = repository.reserve('acct-checking-01', euro(500));
+  assert.equal(repository.release(releasable.id).amount.minor, 500);
+  assert.equal(repository.getStore().accounts.find(({ id }) => id === 'acct-checking-01')!.availableBalance.minor, 10_000);
+  const reservation = repository.reserve('acct-checking-01', euro(2_500));
+  const before = ledgerState(repository);
+  assert.throws(() => repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-8_000) },
+    { accountId: 'acct-checking-02', amount: euro(8_000) },
+  ]), { code: 'insufficient_funds' });
+  assert.deepEqual(ledgerState(repository), before);
+
+  assert.throws(() => repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-2_000) },
+    { accountId: 'acct-checking-02', amount: euro(2_000) },
+  ], { consumeReservationId: reservation.id }), { code: 'reservation_mismatch' });
+  assert.deepEqual(ledgerState(repository), before);
+  assert.throws(() => repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-2_500) },
+    { accountId: 'acct-checking-02', amount: euro(2_500) },
+  ], { consumeReservationId: 'missing-reservation' }), { code: 'unknown_reservation' });
+  assert.deepEqual(ledgerState(repository), before);
+
+  const overflow = createSmallLedger({
+    'acct-checking-01': Number.MAX_SAFE_INTEGER,
+    'acct-checking-02': 2_000,
+  });
+  const overflowBefore = ledgerState(overflow);
+  assert.throws(() => overflow.post([
+    { accountId: 'acct-checking-01', amount: euro(1) },
+    { accountId: 'acct-checking-02', amount: euro(-1) },
+  ]), { code: 'invalid_amount' });
+  assert.deepEqual(ledgerState(overflow), overflowBefore);
+});
+
+test('rejects a reversal that would overdraw and keeps its original posting intact', () => {
+  const repository = createSmallLedger();
+  const original = repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-2_500) },
+    { accountId: 'acct-checking-02', amount: euro(2_500) },
+  ]);
+  repository.post([
+    { accountId: 'acct-checking-02', amount: euro(-4_000) },
+    { accountId: 'acct-savings-01', amount: euro(4_000) },
+  ]);
+  const before = ledgerState(repository);
+
+  assert.throws(() => repository.reverse(original.postingGroupId), { code: 'insufficient_funds' });
+  assert.deepEqual(ledgerState(repository), before);
+  assert.equal(repository.getStore().ledgerEntries.some(
+    ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === original.postingGroupId,
+  ), false);
+});
+
+test('returns defensive history and reservation snapshots, and reset clears ledger state', () => {
+  const freshStore = createFreshStore();
+  assert.throws(() => Reflect.apply(
+    Array.prototype.push,
+    freshStore.ledgerEntries,
+    [freshStore.ledgerEntries[0]],
+  ));
+  const freshOpeningAmount = freshStore.ledgerEntries[0]!.amount.minor;
+  assert.equal(Reflect.set(freshStore.ledgerEntries[0]!.amount, 'minor', 1), false);
+  assert.equal(freshStore.ledgerEntries[0]!.amount.minor, freshOpeningAmount);
+
+  const repository = createSmallLedger();
+  const reservation = repository.reserve('acct-checking-01', euro(2_500));
+  reservation.amount.minor = 1;
+  assert.equal(repository.getReservations()[0]!.amount.minor, 2_500);
+  const posting = repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-1_000) },
+    { accountId: 'acct-checking-02', amount: euro(1_000) },
+  ]);
+  posting.entries[0]!.amount.minor = 77;
+  assert.throws(() => Reflect.apply(
+    Array.prototype.push,
+    repository.getStore().ledgerEntries,
+    [posting.entries[0]!],
+  ));
+  assert.equal(repository.getStore().ledgerEntries.find(
+    ({ postingGroupId }) => postingGroupId === posting.postingGroupId,
+  )!.amount.minor, -1_000);
+
+  const reset = repository.reset();
+  assert.equal(reset.ledgerEntries.length, 6);
+  assert.deepEqual(repository.getReservations(), []);
+  assert.deepEqual(ledgerAccounts(repository).map(({ currentBalance }) => currentBalance.minor), [10_000, 2_000]);
+});
+
+function createSmallLedger(openingBalances?: Record<string, number>) {
+  return createRepository({
+    openingBalances: openingBalances ?? {
+      'acct-checking-01': 10_000,
+      'acct-checking-02': 2_000,
+    },
+  });
+}
+
+function euro(minor: number): Money {
+  return { minor, currency: 'EUR' };
+}
+
+function assertPostingIsBalanced(posting: { entries: { amount: Money }[] }): void {
+  assert.equal(posting.entries.reduce((sum, { amount }) => sum + BigInt(amount.minor), 0n), 0n);
+}
+
+function ledgerState(repository: ReturnType<typeof createRepository>) {
+  const store = repository.getStore();
+  return {
+    entries: store.ledgerEntries.map(({ id, postingGroupId, accountId, amount }) => [
+      id,
+      postingGroupId,
+      accountId,
+      amount.minor,
+    ]),
+    accounts: store.accounts.map(({ currentBalance, availableBalance }) => [
+      currentBalance.minor,
+      availableBalance.minor,
+    ]),
+    reservations: repository.getReservations(),
+  };
+}
+
+function ledgerAccounts(repository: ReturnType<typeof createRepository>) {
+  return ['acct-checking-01', 'acct-checking-02'].map(
+    (id) => repository.getStore().accounts.find((account) => account.id === id)!,
+  );
+}
 
 function assertSafeMoney(money: Money): void {
   assert.equal(Number.isSafeInteger(money.minor), true);
