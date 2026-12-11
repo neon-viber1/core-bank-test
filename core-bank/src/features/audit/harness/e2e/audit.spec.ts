@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
 
-test('operations can filter every displayed field, use the view by keyboard, and see mobile cards', async ({ page }) => {
+test('operations can filter every displayed field, use the view by keyboard, and see mobile cards', async ({ page }, testInfo) => {
   const consoleOutput: string[] = [];
   const consoleErrors: string[] = [];
   page.on('console', (message) => {
@@ -41,13 +40,11 @@ test('operations can filter every displayed field, use the view by keyboard, and
   await expect(page.getByRole('row')).toHaveCount(3);
   await expect(page.getByText('Sensitive request details')).toHaveCount(0);
 
-  await mkdir('/state/artifacts', { recursive: true });
-  await page.screenshot({ path: '/state/artifacts/audit-desktop.png', fullPage: true });
-
+  await page.screenshot({ path: testInfo.outputPath('audit-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('list').locator('li')).toHaveCount(2);
   await expect(page.getByRole('table', { name: 'Operations audit records' })).toBeHidden();
-  await page.screenshot({ path: '/state/artifacts/audit-mobile.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('audit-mobile.png'), fullPage: true });
   expect(consoleErrors).toEqual([]);
   expect(consoleOutput.join('\n')).not.toContain('MOCK-CODE-928314');
 });
@@ -69,7 +66,7 @@ test('shows accessible loading, empty, generic error, and access-denied states',
   await expect(page.getByText('customer-ray-01')).toHaveCount(0);
 });
 
-test('does not render mock codes, sensitive fields, or raw payload from audit input', async ({ page }) => {
+test('does not reveal codes in correlation IDs, audit content, console output, or errors', async ({ page }) => {
   const messages: string[] = [];
   const consoleErrors: string[] = [];
   page.on('console', (message) => {
@@ -85,4 +82,42 @@ test('does not render mock codes, sensitive fields, or raw payload from audit in
     expect(messages.join('\n')).not.toContain(secret);
   }
   expect(consoleErrors).toEqual([]);
+});
+
+test('clears cached records after session expiry or reset', async ({ page }) => {
+  await page.goto('/?state=expiry');
+  await expect(page.getByRole('row')).toHaveCount(3);
+  await expect(page.getByRole('alert')).toContainText('active operations account');
+  await expect(page.getByRole('row')).toHaveCount(0);
+
+  await page.goto('/?state=reset');
+  await expect(page.getByRole('row')).toHaveCount(3);
+  await expect(page.getByRole('alert')).toContainText('active operations account');
+  await expect(page.getByRole('row')).toHaveCount(0);
+});
+
+test('does not render a pending response after the view is disposed', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const supportModulePath: string = '/test-support.ts';
+    const { getStore, listAuditRecords, mountAuditView } = await import(supportModulePath);
+    const session = getStore().sessions[0];
+    if (!session) throw new Error('Harness operations session missing.');
+
+    const root = document.createElement('div');
+    document.body.append(root);
+    let resolveRecords: ((records: ReturnType<typeof listAuditRecords>) => void) | undefined;
+    const dispose = mountAuditView(root, {
+      session,
+      loadRecords: () => new Promise((resolve) => { resolveRecords = resolve; }),
+    });
+    await Promise.resolve();
+    dispose();
+    root.textContent = 'Next route';
+    resolveRecords?.(listAuditRecords(session));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return root.textContent;
+  });
+
+  expect(result).toBe('Next route');
 });

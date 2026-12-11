@@ -1,9 +1,24 @@
-import {
-  getStore,
-  type AuditRecord,
-  type DemoSession,
-  type RepositoryStore,
-} from '../repository/index.ts';
+import { type AuditRecord, type DemoSession } from '../repository/index.ts';
+import { isActiveOperationsSession } from './session-authority.ts';
+
+const auditFixtures: readonly AuditRecord[] = Object.freeze([
+  Object.freeze({
+    actor: 'customer-ray-01',
+    action: 'session.sign_in',
+    result: 'success',
+    timestamp: '2026-01-01T10:00:00Z',
+    correlationId: 'corr-01',
+  }),
+  Object.freeze({
+    actor: 'user-operations-01',
+    action: 'payment.submitted',
+    result: 'denied',
+    timestamp: '2026-01-01T10:05:00Z',
+    correlationId: 'corr-02',
+  }),
+]);
+const knownActors = new Set(['customer-ray-01', 'customer-mara-02', 'user-operations-01']);
+const knownCorrelationIds = new Set(auditFixtures.map(({ correlationId }) => correlationId));
 
 export class AuditAccessError extends Error {
   constructor() {
@@ -16,64 +31,54 @@ export type AuditAdapter = {
   list: (session: DemoSession | undefined) => AuditRecord[];
 };
 
-export function createAuditAdapter(
-  readStore: () => RepositoryStore = getStore,
-  now: () => number = Date.now,
-): AuditAdapter {
+export type AuditAdapterOptions = {
+  records?: readonly unknown[];
+  now?: () => number;
+};
+
+export function createAuditAdapter({ records = auditFixtures, now = Date.now }: AuditAdapterOptions = {}): AuditAdapter {
   return {
     list: (session) => {
-      const store = readStore();
-      const expiresAt = session ? Date.parse(session.expiresAt) : Number.NaN;
-      const activeOperationsSession =
-        session?.role === 'operations' &&
-        store.operationsUsers.some(({ id }) => id === session.customerId) &&
-        Number.isFinite(expiresAt) &&
-        expiresAt > now() &&
-        store.sessions.some(
-          (storedSession) =>
-            storedSession.role === session.role &&
-            storedSession.customerId === session.customerId &&
-            storedSession.expiresAt === session.expiresAt,
-        );
-
-      if (!activeOperationsSession) {
-        throw new AuditAccessError();
-      }
-
-      const knownActors = new Set([
-        ...store.customers.map(({ id }) => id),
-        ...store.operationsUsers.map(({ id }) => id),
-      ]);
-
-      return store.auditRecords.flatMap((record) => {
-        if (
-          !knownActors.has(record.actor) ||
-          !isAuditAction(record.action) ||
-          !isAuditResult(record.result) ||
-          !Number.isFinite(Date.parse(record.timestamp)) ||
-          !/^corr-[a-z0-9-]+$/i.test(record.correlationId)
-        ) {
-          return [];
-        }
-
-        return [{
-          actor: record.actor,
-          action: record.action,
-          result: record.result,
-          timestamp: record.timestamp,
-          correlationId: record.correlationId,
-        }];
-      });
+      if (!isActiveOperationsSession(session, now)) throw new AuditAccessError();
+      return sanitizeAuditRecords(records);
     },
   };
 }
 
-function isAuditAction(value: string): value is AuditRecord['action'] {
+export function sanitizeAuditRecords(records: readonly unknown[]): AuditRecord[] {
+  return records.flatMap((candidate) => {
+    if (!candidate || typeof candidate !== 'object') return [];
+
+    const record = candidate as Record<string, unknown>;
+    const { actor, action, result, timestamp, correlationId } = record;
+    if (
+      typeof actor !== 'string' ||
+      !knownActors.has(actor) ||
+      !isAuditAction(action) ||
+      !isAuditResult(result) ||
+      !isAuditTimestamp(timestamp) ||
+      typeof correlationId !== 'string' ||
+      !knownCorrelationIds.has(correlationId)
+    ) {
+      return [];
+    }
+
+    return [{ actor, action, result, timestamp, correlationId }];
+  });
+}
+
+function isAuditAction(value: unknown): value is AuditRecord['action'] {
   return value === 'session.sign_in' || value === 'payment.submitted';
 }
 
-function isAuditResult(value: string): value is AuditRecord['result'] {
+function isAuditResult(value: unknown): value is AuditRecord['result'] {
   return value === 'success' || value === 'denied';
+}
+
+function isAuditTimestamp(value: unknown): value is string {
+  return typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(value) &&
+    Number.isFinite(Date.parse(value));
 }
 
 const defaultAdapter = createAuditAdapter();

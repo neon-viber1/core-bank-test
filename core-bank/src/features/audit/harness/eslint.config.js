@@ -14,8 +14,8 @@ export default tseslint.config(
         HTMLTableElement: 'readonly',
         HTMLUListElement: 'readonly',
         HTMLInputElement: 'readonly',
-        console: 'readonly'
-      }
-    }
-  }
+        console: 'readonly',
+      },
+    },
+  },
 );

@@ -10,5 +10,12 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src/**/*.ts", "vite.config.ts", "playwright.config.ts"]
+  "include": [
+    "../*.ts",
+    "./*.ts",
+    "./e2e/*.ts",
+    "../../../mocks/**/*.ts",
+    "vite.config.ts",
+    "playwright.config.ts"
+  ]
 }

@@ -19,22 +19,7 @@ test('seeds two customers, three masked customer accounts, beneficiaries and ope
   assert.equal(store.beneficiaries.length, 2);
   assert.equal(store.operationsUsers.length, 1);
   assert.equal(store.sessions.length, 0);
-  assert.deepEqual(store.auditRecords, [
-    {
-      actor: 'customer-ray-01',
-      action: 'session.sign_in',
-      result: 'success',
-      timestamp: '2026-01-01T10:00:00Z',
-      correlationId: 'corr-01',
-    },
-    {
-      actor: 'user-operations-01',
-      action: 'payment.submitted',
-      result: 'denied',
-      timestamp: '2026-01-01T10:05:00Z',
-      correlationId: 'corr-02',
-    },
-  ]);
+  assert.equal('auditRecords' in store, false);
 
   for (const account of store.accounts) {
     assert.equal(customerIds.has(account.customerId), true);

@@ -1,5 +1,6 @@
 import type { AuditRecord, DemoSession } from '../../mocks/repository/index.ts';
-import { AuditAccessError, listAuditRecords } from '../../mocks/audit/index.ts';
+import { AuditAccessError, listAuditRecords, sanitizeAuditRecords } from '../../mocks/audit/index.ts';
+import { isActiveOperationsSession } from '../../mocks/audit/session-authority.ts';
 
 export type AuditViewState = 'loading' | 'ready' | 'empty' | 'error' | 'denied';
 
@@ -24,8 +25,27 @@ export function mountAuditView(root: HTMLElement, options: AuditViewOptions = {}
   let state: AuditViewState = 'loading';
   let query = '';
   let errorMessage = '';
+  let disposed = false;
+  const accessCheckTimer = setInterval(() => verifyAccess(), 150);
 
-  const render = (): void => {
+  const denyAccess = (): void => {
+    if (disposed) return;
+    state = 'denied';
+    allRecords = [];
+    query = '';
+    errorMessage = '';
+    if (accessCheckTimer) clearInterval(accessCheckTimer);
+    render();
+  };
+
+  const verifyAccess = (): boolean => {
+    if (isActiveOperationsSession(options.session)) return true;
+    denyAccess();
+    return false;
+  };
+
+  function render(): void {
+    if (disposed) return;
     root.replaceChildren();
     root.className = 'audit-page';
 
@@ -57,8 +77,10 @@ export function mountAuditView(root: HTMLElement, options: AuditViewOptions = {}
     filter.placeholder = 'Search audit records';
     filter.value = query;
     filter.autocomplete = 'off';
+    filter.disabled = state === 'denied';
     filter.setAttribute('aria-describedby', 'audit-filter-help');
     filter.addEventListener('input', () => {
+      if (!verifyAccess()) return;
       const selectionStart = filter.selectionStart ?? filter.value.length;
       const selectionEnd = filter.selectionEnd ?? selectionStart;
       const selectionDirection = filter.selectionDirection ?? 'none';
@@ -99,34 +121,33 @@ export function mountAuditView(root: HTMLElement, options: AuditViewOptions = {}
     }
 
     root.append(heading, toolbar, content);
+  }
+
+  const cleanup = (): void => {
+    disposed = true;
+    if (accessCheckTimer) clearInterval(accessCheckTimer);
+    root.replaceChildren();
   };
 
   render();
+  if (!verifyAccess()) return cleanup;
+
   Promise.resolve()
-    .then(() => loadRecords(options.session))
+    .then(() => disposed ? undefined : loadRecords(options.session))
     .then((records) => {
-      allRecords = records.map(({ actor, action, result, timestamp, correlationId }) => ({
-        actor,
-        action,
-        result,
-        timestamp,
-        correlationId,
-      }));
+      if (!records || disposed || !verifyAccess()) return;
+      allRecords = sanitizeAuditRecords(records);
       state = 'ready';
       render();
     })
     .catch((error: unknown) => {
-      if (error instanceof AuditAccessError) {
-        state = 'denied';
-        errorMessage = '';
-      } else {
-        state = 'error';
-        errorMessage = 'Audit records could not be loaded. Try again.';
-      }
+      if (disposed || !verifyAccess()) return;
+      state = error instanceof AuditAccessError ? 'denied' : 'error';
+      errorMessage = state === 'error' ? 'Audit records could not be loaded. Try again.' : '';
       render();
     });
 
-  return () => root.replaceChildren();
+  return cleanup;
 }
 
 function createAuditTable(records: AuditRecord[]): HTMLTableElement {

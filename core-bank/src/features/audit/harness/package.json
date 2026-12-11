@@ -1,0 +1,23 @@
+{
+  "name": "core-bank-audit-harness",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.9.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --experimental-strip-types --test ../index.test.ts ../../../mocks/audit/index.test.ts ../../../mocks/repository/index.test.ts",
+    "test:e2e": "playwright test",
+    "lint": "cd ../../../.. && ./src/features/audit/harness/node_modules/.bin/eslint --max-warnings=0 --config src/features/audit/harness/eslint.config.js src/features/audit/*.ts src/features/audit/harness/*.ts src/features/audit/harness/e2e/*.ts src/mocks/audit/*.ts src/mocks/repository/*.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "@playwright/test": "^1.51.1",
+    "@types/node": "^22.13.10",
+    "eslint": "^9.22.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vite": "^6.2.2"
+  }
+}

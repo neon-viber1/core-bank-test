@@ -1,102 +1,151 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
+import { getStore, resetStore, type DemoSession } from '../repository/index.ts';
 import { AuditAccessError, createAuditAdapter } from './index.ts';
-import { createRepository, type AuditRecord, type DemoSession } from '../repository/index.ts';
+import { registerAuthenticatedOperationsSession } from './session-authority.ts';
 
-const activeOperationsSession: DemoSession = {
+const fixedNow = Date.parse('2026-01-01T11:00:00.000Z');
+const activeSessionInput: DemoSession = {
   customerId: 'user-operations-01',
   role: 'operations',
   expiresAt: '2026-01-01T12:00:00.000Z',
 };
-const fixedNow = Date.parse('2026-01-01T11:00:00.000Z');
 
-test('allows only a registered active operations session and returns the audit allowlist', () => {
-  const repository = createRepository();
-  repository.getStore().sessions.push(activeOperationsSession);
-  const adapter = createAuditAdapter(repository.getStore.bind(repository), () => fixedNow);
-  const returnedRecords = adapter.list(activeOperationsSession);
+beforeEach(() => resetStore());
 
-  assert.deepEqual(returnedRecords, repository.getStore().auditRecords);
+test('allows only the registered active operations session and returns copied allowlisted records', () => {
+  const session = registerSession(activeSessionInput);
+  const adapter = createAuditAdapter({ now: () => fixedNow });
+  const records = adapter.list(session);
+
+  assert.deepEqual(records, [
+    {
+      actor: 'customer-ray-01',
+      action: 'session.sign_in',
+      result: 'success',
+      timestamp: '2026-01-01T10:00:00Z',
+      correlationId: 'corr-01',
+    },
+    {
+      actor: 'user-operations-01',
+      action: 'payment.submitted',
+      result: 'denied',
+      timestamp: '2026-01-01T10:05:00Z',
+      correlationId: 'corr-02',
+    },
+  ]);
   assert.deepEqual(Object.keys(adapter), ['list']);
-  returnedRecords[0]!.actor = 'changed-copy-only';
-  assert.equal(repository.getStore().auditRecords[0]?.actor, 'customer-ray-01');
+  assert.equal('auditRecords' in getStore(), false);
+  assert.equal(Object.isFrozen(session), true);
+
+  records[0]!.actor = 'changed-copy-only';
+  assert.equal(adapter.list(session)[0]?.actor, 'customer-ray-01');
 });
 
-test('denies missing, expired, and customer sessions without returning records', () => {
-  const repository = createRepository();
-  const expiredSession = { ...activeOperationsSession, expiresAt: '2026-01-01T10:00:00.000Z' };
+test('denies missing, expired, customer, cloned, and store-injected operations sessions', () => {
+  const expiredSession: DemoSession = {
+    ...activeSessionInput,
+    expiresAt: '2026-01-01T10:00:00.000Z',
+  };
   const customerSession: DemoSession = {
     customerId: 'customer-ray-01',
     role: 'customer',
     expiresAt: '2026-01-01T12:00:00.000Z',
   };
-  repository.getStore().sessions.push(expiredSession, customerSession);
-  const adapter = createAuditAdapter(repository.getStore.bind(repository), () => fixedNow);
+  const forgedOperationsSession = { ...activeSessionInput };
+  getStore().sessions.push(expiredSession, customerSession, forgedOperationsSession);
 
-  for (const session of [undefined, expiredSession, customerSession, activeOperationsSession]) {
-    assert.throws(
-      () => adapter.list(session),
-      (error: unknown) => {
-        assert.ok(error instanceof AuditAccessError);
-        assert.equal(error.message, 'Access denied. An active operations session is required.');
-        assert.equal('records' in error, false);
-        return true;
-      },
-    );
-  }
+  const authorizedSession = registerSession(activeSessionInput);
+  const adapter = createAuditAdapter({ now: () => fixedNow });
+  const clonedSession = { ...authorizedSession };
+
+  assert.throws(() => adapter.list(undefined), AuditAccessError);
+  assert.throws(() => adapter.list(expiredSession), AuditAccessError);
+  assert.throws(() => adapter.list(customerSession), AuditAccessError);
+  assert.throws(() => adapter.list(forgedOperationsSession), AuditAccessError);
+  assert.throws(() => adapter.list(clonedSession), AuditAccessError);
+  assert.equal(adapter.list(authorizedSession).length, 2);
+
+  const accessError = captureError(() => adapter.list(forgedOperationsSession));
+  assert.equal(accessError.message, 'Access denied. An active operations session is required.');
+  assert.equal('records' in accessError, false);
 });
 
-test('requires the supplied operations session to match an active session in the store', () => {
-  const repository = createRepository();
-  const adapter = createAuditAdapter(repository.getStore.bind(repository), () => fixedNow);
+test('expires registered sessions at the boundary even if their store entry remains', () => {
+  getStore().sessions.push(activeSessionInput);
+  const session = registerSession(activeSessionInput);
+  const adapter = createAuditAdapter({ now: () => Date.parse(activeSessionInput.expiresAt) });
 
-  assert.throws(() => adapter.list(activeOperationsSession), AuditAccessError);
-  repository.getStore().sessions.push(activeOperationsSession);
-  assert.equal(adapter.list(activeOperationsSession).length, 2);
+  assert.throws(() => adapter.list(session), AuditAccessError);
 });
 
-test('drops injected codes, sensitive fields, raw payloads and uncontrolled audit values', () => {
-  const repository = createRepository();
-  repository.getStore().sessions.push(activeOperationsSession);
-  const firstRecord = repository.getStore().auditRecords[0] as AuditRecord & {
-    mockCode?: string;
-    sensitiveFields?: Record<string, string>;
-    rawPayload?: string;
+test('removes mock codes, sensitive fields, payloads, and uncontrolled correlation identifiers', () => {
+  const session = registerSession(activeSessionInput);
+  const baselineAdapter = createAuditAdapter({ now: () => fixedNow });
+  const baselineRecords = baselineAdapter.list(session);
+  const validWithSensitiveExtras = Object.assign({}, baselineRecords[0], {
+    mockCode: 'MOCK-CODE-928314',
+    accountNumber: 'DE89370400440532013000',
+    rawPayload: '{"password":"do-not-expose"}',
+  });
+  const mockCodeInCorrelation = {
+    ...baselineRecords[0],
+    correlationId: 'corr-MOCK-CODE-928314',
   };
-  firstRecord.mockCode = 'MOCK-CODE-928314';
-  firstRecord.sensitiveFields = { accountNumber: 'DE89370400440532013000' };
-  firstRecord.rawPayload = '{"password":"do-not-expose"}';
-  repository.getStore().auditRecords.push({
-    ...firstRecord,
-    action: 'session.sign_in MOCK-CODE-928314' as typeof firstRecord.action,
+  const mockCodeInSuffixedCorrelation = {
+    ...baselineRecords[0],
+    correlationId: 'corr-01-MOCK-CODE-928314',
+  };
+  const adapter = createAuditAdapter({
+    now: () => fixedNow,
+    records: [baselineRecords[1], validWithSensitiveExtras, mockCodeInCorrelation, mockCodeInSuffixedCorrelation],
   });
-  repository.getStore().auditRecords.push({
-    ...firstRecord,
-    result: 'success MOCK-CODE-928314' as typeof firstRecord.result,
-  });
-  const adapter = createAuditAdapter(repository.getStore.bind(repository), () => fixedNow);
-  const records = adapter.list(activeOperationsSession);
+  const records = adapter.list(session);
   const serialized = JSON.stringify(records);
 
   assert.equal(records.length, 2);
-  assert.equal(serialized.includes('MOCK-CODE-928314'), false);
-  assert.equal(serialized.includes('DE89370400440532013000'), false);
-  assert.equal(serialized.includes('do-not-expose'), false);
-  assert.deepEqual(Object.keys(records[0] ?? {}).sort(), [
+  assert.deepEqual(Object.keys(records[1] ?? {}).sort(), [
     'action', 'actor', 'correlationId', 'result', 'timestamp',
   ]);
+  for (const sensitiveValue of [
+    'MOCK-CODE-928314',
+    'DE89370400440532013000',
+    'do-not-expose',
+  ]) {
+    assert.equal(serialized.includes(sensitiveValue), false);
+  }
+
+  const error = captureError(() => adapter.list(undefined));
+  assert.equal(error.message.includes('MOCK-CODE-928314'), false);
 });
 
-test('restores the exact same audit fixtures on reset and clears authorization sessions', () => {
-  const repository = createRepository();
-  const expectedRecords = structuredClone(repository.getStore().auditRecords);
-  repository.getStore().sessions.push(activeOperationsSession);
-  repository.getStore().auditRecords.splice(0);
+test('reset clears authorized sessions and preserves the same private synthetic audit fixtures', () => {
+  const adapter = createAuditAdapter({ now: () => fixedNow });
+  const session = registerSession(activeSessionInput);
+  const expectedRecords = adapter.list(session);
+  getStore().sessions.push(session);
 
-  const resetStore = repository.reset();
-  assert.deepEqual(resetStore.auditRecords, expectedRecords);
-  assert.equal(resetStore.sessions.length, 0);
-  resetStore.sessions.push(activeOperationsSession);
-  const adapter = createAuditAdapter(repository.getStore.bind(repository), () => fixedNow);
-  assert.deepEqual(adapter.list(activeOperationsSession), expectedRecords);
+  const reset = resetStore();
+  assert.equal(reset.sessions.length, 0);
+  assert.equal('auditRecords' in reset, false);
+  assert.throws(() => adapter.list(session), AuditAccessError);
+
+  const restoredSession = registerSession(activeSessionInput);
+  assert.deepEqual(adapter.list(restoredSession), expectedRecords);
 });
+
+function registerSession(session: DemoSession): DemoSession {
+  const registered = registerAuthenticatedOperationsSession(session, () => fixedNow);
+  assert.ok(registered);
+  return registered;
+}
+
+function captureError(callback: () => unknown): Error {
+  try {
+    callback();
+  } catch (error) {
+    assert.ok(error instanceof Error);
+    return error;
+  }
+  assert.fail('Expected the adapter to reject the request.');
+}

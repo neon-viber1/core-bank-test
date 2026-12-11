@@ -1,3 +1,5 @@
+import { clearAuthenticatedSessions } from '../audit/session-authority.ts';
+
 export type Money = {
   minor: number;
   currency: 'EUR';
@@ -61,7 +63,6 @@ export type RepositoryStore = {
   beneficiaries: Beneficiary[];
   operationsUsers: OperationsUser[];
   sessions: DemoSession[];
-  auditRecords: AuditRecord[];
 };
 
 const fixtureTimestamp = '2026-01-15T10:00:00.000Z';
@@ -154,22 +155,6 @@ export function createFreshStore(): RepositoryStore {
       { id: 'user-operations-01', role: 'operations', displayName: 'Operations Demo' },
     ],
     sessions: [],
-    auditRecords: [
-      {
-        actor: 'customer-ray-01',
-        action: 'session.sign_in',
-        result: 'success',
-        timestamp: '2026-01-01T10:00:00Z',
-        correlationId: 'corr-01',
-      },
-      {
-        actor: 'user-operations-01',
-        action: 'payment.submitted',
-        result: 'denied',
-        timestamp: '2026-01-01T10:05:00Z',
-        correlationId: 'corr-02',
-      },
-    ],
   };
 }
 
@@ -185,6 +170,7 @@ export function createRepository(): MockRepository {
     getStore: () => store,
     reset: () => {
       store = createFreshStore();
+      clearAuthenticatedSessions();
       return store;
     },
   };

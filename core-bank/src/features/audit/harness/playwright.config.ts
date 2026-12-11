@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './src/features/audit/e2e',
+  testDir: './e2e',
+  outputDir: './test-results',
   fullyParallel: false,
   reporter: 'list',
   use: {
