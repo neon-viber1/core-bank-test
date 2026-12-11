@@ -1,0 +1,16 @@
+All required checks passed. Pre-fix public API and browser observations reproduced the reported issues; regression coverage now verifies the corrected behavior. `pnpm test` passed 15 tests, and typecheck, lint, development/production builds, production gating, Chromium E2E, screenshots, and whitespace checks passed with Node v22.24.0 and pnpm 9.14.2. The review-round commit message, complete-change PR title and updated PR description are retained as artifacts.
+
+1. Run the focused mock and component tests locally, covering each scenario, switching back to normal, authorization, reset after data and session changes, and completion of in-flight work after reset. Use controlled timers for slow requests.
+passed: `pnpm test` passed: 15 tests, including caller-mutated session identity and expiry, detached read results, shared singleton reset, expired-session recovery, scenarios, and controlled slow requests.
+
+2. Run the applicable core-bank/ typecheck, lint and build scripts with pnpm, including a non-development build check that verifies controls and scenario-changing entry points are unavailable while the Simulation label remains visible.
+passed: `pnpm typecheck`, `pnpm lint`, and `pnpm build` passed with Node v22.24.0 and pnpm 9.14.2. The production bundle check confirmed the Simulation label remains and development controls are excluded.
+
+3. Run the app locally in development and exercise the panel with keyboard navigation, scenario selection and reset. In headless Chromium, capture desktop and mobile screenshots of the panel and visible Simulation label as task artifacts; run any existing applicable visual checks natively and leave baseline regeneration to maintainers.
+passed: `pnpm test:e2e` passed in headless Chromium, including keyboard scenario selection and reset, expired-session sign-out recovery, empty data, and production gating. Desktop and mobile screenshots were recaptured.
+
+4. Review the resulting diff and documentation for changes outside core-bank/, real integrations, and reset instructions that assume a configuration without stating it.
+passed: Before changes, public API reproduction observed `mutated-session-owner: {"sameStoredObject":true,"accounts":["acct-checking-02"]}`, `mutated-session-expiry: {"expiresAt":"2099-01-01T00:00:00.000Z","accountCount":2}`, and `mutated-read-objects: {"balance":1,"ledgerAmount":1,"beneficiaryName":"Changed by caller","accountObjectShared":true}`. Resetting the shared store still left the default simulation authorized: `{"sharedSessions":0,"simulationStillAuthorized":2}`. The browser reproduction showed expired sign-out left `{"signedOut":false,"signedIn":true,"accountViewVisible":true}`. Regression tests now pass for these cases. `git diff --check HEAD` passed; changes are confined to `core-bank/`, reset docs specify `pnpm dev`, and no CI workflow exists in this snapshot.
+
+Frontend verification: captured
+Ran the development page in headless Chromium, exercised scenario selection, reset, and expired-session sign-out, verified production gating, and captured desktop and mobile screenshots showing the Simulation label and Demo controls.
