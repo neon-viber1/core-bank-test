@@ -1,0 +1,104 @@
+:root {
+  color: #17243a;
+  background: #f4f6fa;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --navy: #102e52;
+  --muted: #627087;
+  --line: #dce3ec;
+  --surface: #fff;
+  --blue: #1766b1;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, select { font: inherit; }
+.app-shell { min-height: 100vh; }
+.topbar {
+  align-items: center;
+  background: var(--navy);
+  color: #fff;
+  display: flex;
+  gap: 20px;
+  min-height: 72px;
+  padding: 0 max(28px, calc((100vw - 1160px) / 2));
+}
+.brand { color: inherit; font-size: 19px; font-weight: 700; letter-spacing: .01em; text-decoration: none; }
+.environment-badge {
+  background: #d9e9f8;
+  border: 1px solid #b9d1e8;
+  border-radius: 999px;
+  color: #174a78;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  padding: 6px 11px;
+  text-transform: uppercase;
+}
+.page-layout {
+  align-items: start;
+  display: grid;
+  gap: 26px;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  margin: 0 auto;
+  max-width: 1160px;
+  padding: 44px 28px 64px;
+}
+.customer-view { min-width: 0; padding: 16px 0; }
+.eyebrow { color: #53708f; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+h1 { color: #152d49; font-size: clamp(30px, 4vw, 40px); letter-spacing: -.035em; line-height: 1.12; margin: 12px 0; }
+h2 { color: #172f4b; font-size: 18px; margin: 0 0 14px; }
+.intro { color: var(--muted); font-size: 16px; line-height: 1.6; margin: 0 0 26px; max-width: 600px; }
+.hint, .muted { color: var(--muted); font-size: 13px; line-height: 1.55; }
+.hint { margin-top: 20px; max-width: 460px; }
+.demo-panel, .activity-card, .account-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 22px rgb(16 46 82 / 5%);
+}
+.demo-panel { padding: 22px; }
+.demo-panel h2 { margin-bottom: 8px; }
+.demo-panel .muted { margin: 0 0 22px; }
+.demo-panel label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 8px; }
+.demo-panel select {
+  background: #fff;
+  border: 1px solid #bcc9d8;
+  border-radius: 7px;
+  color: #182b42;
+  min-height: 44px;
+  padding: 0 36px 0 12px;
+  width: 100%;
+}
+.demo-panel select:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #6aa9e3; outline-offset: 3px; }
+.demo-status { color: #254b70; font-size: 13px; line-height: 1.5; min-height: 40px; margin: 16px 0; }
+.button { border: 0; border-radius: 7px; cursor: pointer; font-weight: 650; min-height: 44px; padding: 0 16px; }
+.button-primary { background: var(--blue); color: #fff; }
+.button-primary:hover { background: #0f5598; }
+.button-secondary { background: #e9f0f7; color: #163e65; width: 100%; }
+.button-secondary:hover { background: #dce8f3; }
+.text-button { background: transparent; border: 0; color: #175d9b; cursor: pointer; font-weight: 650; margin-top: 18px; padding: 8px 0; }
+.account-grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 28px 0; }
+.account-card { padding: 18px; }
+.account-kind, .account-number, .balance-label, .balance { margin: 0; }
+.account-kind, .balance-label { color: var(--muted); font-size: 12px; }
+.account-number { color: #30445d; font-size: 14px; margin-top: 8px; }
+.balance { color: #142d49; font-size: 25px; font-weight: 700; margin-top: 6px; }
+.balance-label { margin-top: 22px; }
+.activity-card { padding: 22px; }
+.activity-card p { color: var(--muted); font-size: 14px; }
+.activity-card .button { margin-top: 4px; }
+.empty-state { background: #fff; border: 1px dashed #9db0c5; border-radius: 10px; color: #30445d; line-height: 1.6; margin-top: 28px; padding: 24px; }
+.error-state { background: #fff1f0; border-radius: 8px; color: #8e2924; padding: 16px; }
+.production-notice { margin: 15vh auto; max-width: 620px; padding: 24px; }
+.production-notice p { color: var(--muted); line-height: 1.6; }
+.loading { color: var(--muted); padding: 36px; }
+
+@media (max-width: 720px) {
+  .topbar { min-height: 64px; padding: 0 20px; }
+  .page-layout { grid-template-columns: 1fr; gap: 22px; padding: 26px 18px 40px; }
+  .customer-view { padding: 8px 0; }
+  .demo-panel { padding: 20px; }
+  .account-grid { grid-template-columns: 1fr; }
+}
