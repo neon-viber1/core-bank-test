@@ -1,0 +1,4 @@
+Command: /state/core-bank-tools/node_modules/.bin/tsc --noEmit --strict --noUnusedLocals --noUnusedParameters --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions --typeRoots /state/core-bank-tools/node_modules/@types --types node src/mocks/repository/index.ts src/mocks/repository/index.test.ts src/mocks/rail/transfer-rail.ts src/features/transfers/submit-transfer.ts src/features/transfers/submit-transfer.test.ts
+Node.js: v22.24.0
+TypeScript: 7.0.2
+Result: passed (exit status 0; no diagnostics)
