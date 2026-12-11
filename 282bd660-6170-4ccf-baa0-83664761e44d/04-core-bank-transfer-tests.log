@@ -2,117 +2,123 @@ TAP version 13
 # Subtest: posts a €25.00 transfer once and reuses its reference for sequential retries
 ok 1 - posts a €25.00 transfer once and reuses its reference for sequential retries
   ---
-  duration_ms: 20.546541
+  duration_ms: 9.505245
   type: 'test'
   ...
 # Subtest: coalesces concurrent identical submissions for every rail outcome
 ok 2 - coalesces concurrent identical submissions for every rail outcome
   ---
-  duration_ms: 2.060209
+  duration_ms: 2.241602
   type: 'test'
   ...
 # Subtest: stores rail failure as a reusable result and releases the full reservation
 ok 3 - stores rail failure as a reusable result and releases the full reservation
   ---
-  duration_ms: 0.911687
+  duration_ms: 1.052342
   type: 'test'
   ...
 # Subtest: keeps timed-out transfer pending with a reservation and never resubmits it
 ok 4 - keeps timed-out transfer pending with a reservation and never resubmits it
   ---
-  duration_ms: 1.121457
+  duration_ms: 10.68034
   type: 'test'
   ...
 # Subtest: rejects changed business payload for an existing customer key without effects
 ok 5 - rejects changed business payload for an existing customer key without effects
   ---
-  duration_ms: 2.729997
+  duration_ms: 3.584257
   type: 'test'
   ...
 # Subtest: scopes the same idempotency key independently to each authorized customer
 ok 6 - scopes the same idempotency key independently to each authorized customer
   ---
-  duration_ms: 0.985837
+  duration_ms: 1.856109
   type: 'test'
   ...
 # Subtest: requires a current stored customer session on every submission
 ok 7 - requires a current stored customer session on every submission
   ---
-  duration_ms: 1.244612
+  duration_ms: 1.9642
   type: 'test'
   ...
 # Subtest: rechecks session validity before returning an idempotent retry result
 ok 8 - rechecks session validity before returning an idempotent retry result
   ---
-  duration_ms: 2.657688
+  duration_ms: 0.774126
+  type: 'test'
+  ...
+# Subtest: registered session claims cannot be changed by callers
+ok 9 - registered session claims cannot be changed by callers
+  ---
+  duration_ms: 2.292978
   type: 'test'
   ...
 # Subtest: checks account and beneficiary ownership before reserving funds
-ok 9 - checks account and beneficiary ownership before reserving funds
+ok 10 - checks account and beneficiary ownership before reserving funds
   ---
-  duration_ms: 7.828104
+  duration_ms: 2.564664
   type: 'test'
   ...
 # Subtest: rejects invalid EUR amounts and keys without recording or submitting
-ok 10 - rejects invalid EUR amounts and keys without recording or submitting
+ok 11 - rejects invalid EUR amounts and keys without recording or submitting
   ---
-  duration_ms: 3.075268
+  duration_ms: 1.815351
   type: 'test'
   ...
 # Subtest: rejects insufficient available funds without overdraft or idempotency claim
-ok 11 - rejects insufficient available funds without overdraft or idempotency claim
+ok 12 - rejects insufficient available funds without overdraft or idempotency claim
   ---
-  duration_ms: 1.408041
+  duration_ms: 2.705302
   type: 'test'
   ...
 # Subtest: does not overdraw current balance if available balance data is inconsistent
-ok 12 - does not overdraw current balance if available balance data is inconsistent
+ok 13 - does not overdraw current balance if available balance data is inconsistent
   ---
-  duration_ms: 1.201911
+  duration_ms: 4.256571
   type: 'test'
   ...
 # Subtest: reset clears transfers and idempotency records and restores available funds
-ok 13 - reset clears transfers and idempotency records and restores available funds
+ok 14 - reset clears transfers and idempotency records and restores available funds
   ---
-  duration_ms: 1.331071
+  duration_ms: 0.879658
   type: 'test'
   ...
 # Subtest: the default reset path also clears transfer idempotency and reservations
-ok 14 - the default reset path also clears transfer idempotency and reservations
+ok 15 - the default reset path also clears transfer idempotency and reservations
   ---
-  duration_ms: 4.010004
+  duration_ms: 0.602314
   type: 'test'
   ...
 # Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
-ok 15 - seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 16 - seeds two customers, three masked customer accounts, beneficiaries and operations
   ---
-  duration_ms: 7.986029
+  duration_ms: 4.53832
   type: 'test'
   ...
 # Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
-ok 16 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 17 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
   ---
-  duration_ms: 5.705642
+  duration_ms: 3.925383
   type: 'test'
   ...
 # Subtest: creates deterministic independent fixture graphs
-ok 17 - creates deterministic independent fixture graphs
+ok 18 - creates deterministic independent fixture graphs
   ---
-  duration_ms: 3.03397
+  duration_ms: 3.760035
   type: 'test'
   ...
 # Subtest: reset replaces nested data, discards sessions and restores the original fixture
-ok 18 - reset replaces nested data, discards sessions and restores the original fixture
+ok 19 - reset replaces nested data, discards sessions and restores the original fixture
   ---
-  duration_ms: 3.710819
+  duration_ms: 1.475275
   type: 'test'
   ...
-1..18
-# tests 18
+1..19
+# tests 19
 # suites 0
-# pass 18
+# pass 19
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 634.403768
+# duration_ms 552.810208
