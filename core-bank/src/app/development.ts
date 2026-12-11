@@ -1,5 +1,6 @@
 import { mountDemoControlsPanel } from '../features/demo-controls/panel.ts';
 import { createDemoSimulation } from '../mocks/simulation/index.ts';
+import { signOutAndClearSession } from './session-actions.ts';
 import type { DemoSession } from '../mocks/repository/index.ts';
 
 const simulation = createDemoSimulation({ development: true });
@@ -89,9 +90,10 @@ async function renderCustomerData(): Promise<void> {
       `;
     }
     customerView.querySelector<HTMLButtonElement>('#sign-out')?.addEventListener('click', () => {
-      if (session) simulation.signOut(session);
-      session = null;
-      void renderCustomerData();
+      signOutAndClearSession(simulation, session, () => {
+        session = null;
+        void renderCustomerData();
+      });
     });
     customerView.querySelector<HTMLButtonElement>('#test-rail')?.addEventListener('click', async () => {
       const result = customerView.querySelector<HTMLElement>('#rail-result');

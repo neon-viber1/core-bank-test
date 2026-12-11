@@ -1,11 +1,17 @@
 import {
-  createRepository,
+  getStore,
+  resetStore,
   type Account,
   type Beneficiary,
   type DemoSession,
   type LedgerEntry,
   type MockRepository,
 } from '../repository/index.ts';
+
+const defaultRepository: MockRepository = {
+  getStore,
+  reset: resetStore,
+};
 
 export type DemoScenario =
   | 'normal'
@@ -74,7 +80,7 @@ export type DemoSimulation = {
 };
 
 export function createDemoSimulation(options: SimulationOptions): DemoSimulation {
-  const repository = options.repository ?? createRepository();
+  const repository = options.repository ?? defaultRepository;
   const now = options.now ?? Date.now;
   const wait = options.wait ?? delay;
   const slowRequestMs = options.slowRequestMs ?? 1_500;
@@ -82,6 +88,7 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
   const sessionDurationMs = options.sessionDurationMs ?? 30 * 60 * 1_000;
   const listeners = new Set<() => void>();
   const invalidators = new Set<() => void>();
+  const sessionRecords = new Map<DemoSession, DemoSession>();
   let scenario: DemoScenario = 'normal';
 
   function notify(): void {
@@ -94,24 +101,28 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
     }
   }
 
-  function requireCustomerSession(session: DemoSession): void {
+  function requireCustomerSession(session: DemoSession): DemoSession {
     const store = repository.getStore();
+    const authorizedSession = sessionRecords.get(session);
     if (
-      session.role !== 'customer' ||
-      !store.sessions.includes(session) ||
-      Date.parse(session.expiresAt) <= now() ||
-      !store.customers.some(({ id }) => id === session.customerId)
+      !authorizedSession ||
+      !store.sessions.includes(authorizedSession) ||
+      authorizedSession.role !== 'customer' ||
+      Date.parse(authorizedSession.expiresAt) <= now() ||
+      !store.customers.some(({ id }) => id === authorizedSession.customerId)
     ) {
       throw new DemoAuthorizationError();
     }
+    return authorizedSession;
   }
 
   function runRequest<T>(
     session: DemoSession,
-    operation: (activeScenario: DemoScenario) => Promise<T> | T,
+    operation: (activeScenario: DemoScenario, authorizedSession: DemoSession) => Promise<T> | T,
   ): Promise<T> {
+    let authorizedSession: DemoSession;
     try {
-      requireCustomerSession(session);
+      authorizedSession = requireCustomerSession(session);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -124,7 +135,7 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
     const request = (async () => {
       if (activeScenario === 'slow-requests') await wait(slowRequestMs);
       requireCustomerSession(session);
-      return operation(activeScenario);
+      return structuredClone(await operation(activeScenario, authorizedSession));
     })();
 
     return Promise.race([request, invalidated]).finally(() => {
@@ -151,35 +162,38 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
         .getStore()
         .customers.find((candidate) => candidate.id === customerId);
       if (!customer) throw new DemoAuthorizationError('Unknown demo customer.');
-      const session: DemoSession = {
+      const canonicalSession = Object.freeze({
         customerId: customer.id,
         role: 'customer',
         expiresAt: new Date(now() + sessionDurationMs).toISOString(),
-      };
-      repository.getStore().sessions.push(session);
+      }) satisfies DemoSession;
+      const session: DemoSession = { ...canonicalSession };
+      repository.getStore().sessions.push(canonicalSession);
+      sessionRecords.set(session, canonicalSession);
       notify();
       return session;
     },
     signOut: (session) => {
-      requireCustomerSession(session);
+      const authorizedSession = requireCustomerSession(session);
       const sessions = repository.getStore().sessions;
-      repository.getStore().sessions = sessions.filter((candidate) => candidate !== session);
+      repository.getStore().sessions = sessions.filter((candidate) => candidate !== authorizedSession);
+      sessionRecords.delete(session);
       notify();
     },
     readAccounts: (session) =>
-      runRequest(session, (activeScenario) => {
+      runRequest(session, (activeScenario, authorizedSession) => {
         if (activeScenario === 'empty-data') return [];
         return repository
           .getStore()
-          .accounts.filter(({ customerId }) => customerId === session.customerId);
+          .accounts.filter(({ customerId }) => customerId === authorizedSession.customerId);
       }),
     readLedgerEntries: (session) =>
-      runRequest(session, (activeScenario) => {
+      runRequest(session, (activeScenario, authorizedSession) => {
         if (activeScenario === 'empty-data') return [];
         const accountIds = new Set(
           repository
             .getStore()
-            .accounts.filter(({ customerId }) => customerId === session.customerId)
+            .accounts.filter(({ customerId }) => customerId === authorizedSession.customerId)
             .map(({ id }) => id),
         );
         return repository
@@ -187,17 +201,17 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
           .ledgerEntries.filter(({ accountId }) => accountIds.has(accountId));
       }),
     readBeneficiaries: (session) =>
-      runRequest(session, (activeScenario) => {
+      runRequest(session, (activeScenario, authorizedSession) => {
         if (activeScenario === 'empty-data') return [];
         return repository
           .getStore()
-          .beneficiaries.filter(({ customerId }) => customerId === session.customerId);
+          .beneficiaries.filter(({ customerId }) => customerId === authorizedSession.customerId);
       }),
     requestMockRail: (session, accountId) =>
-      runRequest(session, async (activeScenario) => {
+      runRequest(session, async (activeScenario, authorizedSession) => {
         const ownsAccount = repository
           .getStore()
-          .accounts.some((account) => account.id === accountId && account.customerId === session.customerId);
+          .accounts.some((account) => account.id === accountId && account.customerId === authorizedSession.customerId);
         if (!ownsAccount) throw new DemoAuthorizationError();
         if (activeScenario === 'rail-timeout') {
           await wait(railTimeoutMs);
@@ -210,6 +224,7 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
       requireDevelopmentControls();
       for (const invalidate of invalidators) invalidate();
       invalidators.clear();
+      sessionRecords.clear();
       repository.reset();
       scenario = 'normal';
       notify();

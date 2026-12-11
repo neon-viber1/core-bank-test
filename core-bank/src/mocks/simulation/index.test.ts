@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   createFreshStore,
   createRepository,
+  getStore,
+  resetStore,
   type DemoSession,
 } from '../repository/index.ts';
 import {
@@ -97,6 +99,52 @@ test('customer collection reads and mock rail requests preserve session and owne
   await assert.rejects(simulation.readAccounts(ray), DemoAuthorizationError);
 });
 
+test('caller changes to session fields cannot change the authorized customer or extend expiry', async () => {
+  const repository = createRepository();
+  let currentTime = 1_000;
+  const simulation = createDemoSimulation({
+    development: true,
+    repository,
+    now: () => currentTime,
+    sessionDurationMs: 100,
+  });
+  const ray = simulation.createSession('customer-ray-01');
+  const canonicalSession = repository.getStore().sessions[0];
+
+  assert.notStrictEqual(ray, canonicalSession);
+  assert.equal(Object.isFrozen(canonicalSession), true);
+  ray.customerId = 'customer-mara-02';
+  assert.deepEqual(
+    (await simulation.readAccounts(ray)).map(({ id }) => id),
+    ['acct-checking-01', 'acct-savings-01'],
+  );
+  assert.equal(canonicalSession?.customerId, 'customer-ray-01');
+
+  ray.expiresAt = '2099-01-01T00:00:00.000Z';
+  currentTime += 100;
+  await assert.rejects(simulation.readAccounts(ray), DemoAuthorizationError);
+});
+
+test('collection reads return detached account, ledger and beneficiary data', async () => {
+  const repository = createRepository();
+  const simulation = createDemoSimulation({ development: true, repository });
+  const session = simulation.createSession('customer-ray-01');
+  const baseline = structuredClone(repository.getStore());
+  const accounts = await simulation.readAccounts(session);
+  const entries = await simulation.readLedgerEntries(session);
+  const beneficiaries = await simulation.readBeneficiaries(session);
+
+  assert.notStrictEqual(accounts[0], repository.getStore().accounts[0]);
+  assert.notStrictEqual(accounts[0]?.currentBalance, repository.getStore().accounts[0]?.currentBalance);
+  assert.notStrictEqual(entries[0], repository.getStore().ledgerEntries[0]);
+  assert.notStrictEqual(beneficiaries[0], repository.getStore().beneficiaries[0]);
+  accounts[0]!.currentBalance.minor = 1;
+  entries[0]!.amount.minor = 2;
+  beneficiaries[0]!.name = 'Changed by caller';
+
+  assert.deepEqual(repository.getStore(), baseline);
+});
+
 test('reset restores fixtures and sessions, returns to normal and invalidates in-flight work', async () => {
   const repository = createRepository();
   let releaseSlowRequest = (): void => undefined;
@@ -138,6 +186,23 @@ test('scenario changes and reset are denied when development controls are disabl
   assert.throws(() => simulation.selectScenario('empty-data'), /only in development builds/);
   assert.throws(() => simulation.reset(), /only in development builds/);
   assert.equal(simulation.getScenario(), 'normal');
+});
+
+test('default simulation shares and resets the repository singleton', async () => {
+  resetStore();
+  const baseline = createFreshStore();
+  const simulation = createDemoSimulation({ development: true });
+  const session = simulation.createSession('customer-ray-01');
+  const singletonStore = getStore();
+
+  assert.equal(singletonStore.sessions.length, 1);
+  singletonStore.accounts[0]!.currentBalance.minor = 1;
+  assert.equal((await simulation.readAccounts(session))[0]?.currentBalance.minor, 1);
+
+  simulation.reset();
+
+  assert.deepEqual(getStore(), baseline);
+  await assert.rejects(simulation.readAccounts(session), DemoAuthorizationError);
 });
 
 test('expired sessions cannot read customer collections', async () => {

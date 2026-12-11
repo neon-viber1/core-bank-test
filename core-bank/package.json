@@ -8,7 +8,7 @@
     "build:production": "esbuild src/app.ts --bundle --platform=browser --format=esm --outfile=dist/production.js --define:__DEV__=false --minify && node scripts/check-production-build.mjs",
     "dev": "pnpm run build:development && node scripts/serve.mjs",
     "lint": "eslint src scripts eslint.config.mjs",
-    "test": "node --experimental-strip-types --test src/mocks/repository/index.test.ts src/mocks/simulation/index.test.ts src/features/demo-controls/panel.test.ts",
+    "test": "node --experimental-strip-types --test src/mocks/repository/index.test.ts src/mocks/simulation/index.test.ts src/features/demo-controls/panel.test.ts src/app/session-actions.test.ts",
     "test:e2e": "node scripts/demo-controls.e2e.mjs",
     "typecheck": "tsc --noEmit"
   },

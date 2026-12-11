@@ -37,6 +37,9 @@ try {
   const devtools = createDevtoolsClient(websocket);
   await devtools.send('Page.enable');
   await devtools.send('Runtime.enable');
+  await devtools.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: 'window.__demoNow = Date.now(); Date.now = () => window.__demoNow;',
+  });
   await devtools.send('Page.navigate', { url: `http://127.0.0.1:${serverPort}/` });
   await waitForExpression(devtools, "document.querySelector('#demo-scenario') !== null");
 
@@ -60,6 +63,20 @@ try {
   await writeFile(join(artifactDirectory, 'core-bank-demo-desktop.png'), desktop);
   const mobile = await captureScreenshot(devtools, 390, 844);
   await writeFile(join(artifactDirectory, 'core-bank-demo-mobile.png'), mobile);
+
+  await devtools.evaluate("document.querySelector('#sign-in').click()");
+  await waitForExpression(devtools, "document.querySelector('#test-rail') !== null");
+  await devtools.evaluate('window.__demoNow += 31 * 60 * 1000');
+  await devtools.evaluate("document.querySelector('#sign-out').click()");
+  await delay(50);
+  const expiredSignOutState = await devtools.evaluate(`({
+    signedOut: document.querySelector('#sign-in') !== null,
+    signedIn: document.querySelector('#sign-out') !== null,
+    accountViewVisible: document.querySelector('#test-rail') !== null,
+  })`);
+  assert.equal(expiredSignOutState.signedOut, true, 'expired-session sign-out returns to the signed-out view');
+  assert.equal(expiredSignOutState.signedIn, false);
+  assert.equal(expiredSignOutState.accountViewVisible, false);
 
   await devtools.send('Page.navigate', { url: `http://127.0.0.1:${serverPort}/production.html` });
   await waitForExpression(devtools, "document.querySelector('.environment-badge')?.textContent === 'Simulation'");
