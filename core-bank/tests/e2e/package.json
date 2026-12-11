@@ -1,0 +1,18 @@
+{
+  "name": "@core-bank/synthetic-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && esbuild src/client.ts --bundle --format=esm --outfile=dist/client.js",
+    "test": "playwright test",
+    "test:ui": "playwright test test/walkthrough.spec.ts",
+    "start": "pnpm build && tsx src/server.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^22.19.0",
+    "esbuild": "^0.27.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}
