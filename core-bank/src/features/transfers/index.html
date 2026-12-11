@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f2f5f8">
+    <title>Make a transfer · Core Bank</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./transfer.css">
+    <script type="module" src="./transfer-page.ts"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Core Bank home"><span class="brand-mark">C</span> Core Bank</a>
+      <span class="simulation-label"><span></span> Simulation</span>
+    </header>
+    <main class="page-shell">
+      <div class="breadcrumb">Payments <span>/</span> New transfer</div>
+      <section class="journey" aria-labelledby="page-title">
+        <div class="intro">
+          <div class="eyebrow">PAYMENTS</div>
+          <h1 id="page-title" tabindex="-1">Make a transfer</h1>
+          <p>Send money to a saved beneficiary. Your transfer stays in simulation.</p>
+        </div>
+        <ol class="steps" aria-label="Transfer progress">
+          <li class="active" aria-current="step"><span>1</span><span>Details</span></li>
+          <li><span>2</span><span>Review</span></li>
+          <li><span>3</span><span>Receipt</span></li>
+        </ol>
+        <div id="journey-content"></div>
+        <p class="security-note"><span aria-hidden="true">▣</span> Your details are used only in this local simulation.</p>
+      </section>
+      <footer>Core Bank <span>·</span> A fictional banking experience</footer>
+    </main>
+  </body>
+</html>

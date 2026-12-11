@@ -1,0 +1,105 @@
+import type { Money } from '../repository/index.ts';
+
+export type TransferPayload = {
+  sourceAccountId: string;
+  beneficiaryId: string;
+  amount: Money;
+  reference: string;
+};
+
+export type TransferOutcome = 'success' | 'timeout_once' | 'insufficient_funds' | 'session_expired' | 'access_denied';
+
+type Receipt = TransferPayload & { paymentReference: string; status: string };
+
+export class TransferError extends Error {
+  override name = 'TransferError';
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+const failureMessages: Partial<Record<TransferOutcome, string>> = {
+  insufficient_funds: 'There are not enough available funds for this transfer.',
+  session_expired: 'Your demo session has expired. Sign in again to continue.',
+  access_denied: 'This demo session cannot submit transfers.',
+};
+
+export function createMockTransferAdapter({ timeoutOnce = false }: { timeoutOnce?: boolean } = {}) {
+  const submissions = new Map<string, { payload: TransferPayload; receipt: Receipt }>();
+  let nextReference = 1;
+  let shouldTimeout = timeoutOnce;
+
+  return {
+    async quote() {
+      return {
+        fee: { minor: 0, currency: 'EUR' as const },
+        deliveryEstimate: '1 business day',
+        simulated: true,
+      };
+    },
+    async submit({ customerId, idempotencyKey, payload, outcome = 'success' }: {
+      customerId: string;
+      idempotencyKey: string;
+      payload: TransferPayload;
+      outcome?: TransferOutcome;
+    }): Promise<Receipt> {
+      if (!customerId || !idempotencyKey) {
+        throw new TransferError('invalid_request', 'Transfer details are incomplete.');
+      }
+
+      const key = `${customerId}:${idempotencyKey}`;
+      const previous = submissions.get(key);
+      if (previous) {
+        if (JSON.stringify(previous.payload) !== JSON.stringify(payload)) {
+          throw new TransferError('conflict', 'This confirmation key belongs to different transfer details.');
+        }
+        return previous.receipt;
+      }
+
+      if (failureMessages[outcome]) {
+        throw new TransferError(outcome, failureMessages[outcome]);
+      }
+
+      if (!Number.isSafeInteger(payload.amount?.minor) || payload.amount.minor <= 0 || payload.amount.currency !== 'EUR') {
+        throw new TransferError('invalid_request', 'Enter a valid EUR amount.');
+      }
+
+      const receipt: Receipt = {
+        paymentReference: `PAY-${String(nextReference).padStart(6, '0')}`,
+        status: 'Pending',
+        sourceAccountId: payload.sourceAccountId,
+        beneficiaryId: payload.beneficiaryId,
+        amount: payload.amount,
+        reference: payload.reference,
+      };
+      nextReference += 1;
+      submissions.set(key, { payload: structuredClone(payload), receipt });
+
+      if (shouldTimeout || outcome === 'timeout_once') {
+        shouldTimeout = false;
+        throw new TransferError('timeout', 'The response was delayed. Check the transfer by retrying confirmation.');
+      }
+
+      return receipt;
+    },
+  };
+}
+
+export function createIdempotencyKeyManager(createKey: () => string = defaultKey) {
+  const keys = new Map<string, string>();
+
+  return {
+    forTransfer(customerId: string, payload: TransferPayload): string {
+      const fingerprint = `${customerId}:${JSON.stringify(payload)}`;
+      if (!keys.has(fingerprint)) keys.set(fingerprint, createKey());
+      return keys.get(fingerprint)!;
+    },
+  };
+}
+
+function defaultKey(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `demo-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}

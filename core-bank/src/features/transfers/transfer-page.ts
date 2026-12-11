@@ -1,0 +1,195 @@
+import { createIdempotencyKeyManager, createMockTransferAdapter, TransferError, type TransferPayload } from '../../mocks/transfers/adapter.ts';
+import { getStore } from '../../mocks/repository/index.ts';
+import { createTransferPayload, formatEuro, validateTransfer, type TransferValues } from './transfer.ts';
+
+const customerId = 'customer-ray-01';
+const store = getStore();
+const accounts = store.accounts
+  .filter((account) => account.customerId === customerId)
+  .map((account) => ({
+    ...account,
+    name: `${account.kind === 'checking' ? 'Everyday checking' : 'Savings account'} · ${account.maskedNumber}`,
+  }));
+const beneficiaries = store.beneficiaries
+  .filter((beneficiary) => beneficiary.customerId === customerId)
+  .map((beneficiary) => ({ ...beneficiary, name: `${beneficiary.name} · ${beneficiary.maskedAccountNumber}` }));
+const adapter = createMockTransferAdapter();
+const keys = createIdempotencyKeyManager();
+const content = document.querySelector<HTMLElement>('#journey-content')!;
+const progressItems = [...document.querySelectorAll('.steps li')];
+const values = { sourceAccountId: '', beneficiaryId: '', amount: '', reference: '' };
+let activePayload: TransferPayload | undefined;
+let activeKey: string | undefined;
+let lastOutcome: 'success' | 'timeout_once' | 'insufficient_funds' | 'session_expired' | 'access_denied' = 'success';
+let quote: Awaited<ReturnType<typeof adapter.quote>> = {
+  fee: { minor: 0, currency: 'EUR' as const },
+  deliveryEstimate: '1 business day',
+  simulated: true,
+};
+
+renderForm();
+
+function renderForm(errors: Partial<Record<keyof TransferValues, string>> = {}): void {
+  setStep(0);
+  content.innerHTML = `
+    <form class="card" id="transfer-form" novalidate>
+      <h2>Transfer details</h2>
+      <p class="card-lead">Choose where the money comes from and who should receive it.</p>
+      <div class="field">
+        <label for="sourceAccountId">From account</label>
+        <select id="sourceAccountId" name="sourceAccountId" ${invalid(errors.sourceAccountId)} ${describedBy('sourceAccountId', errors)}>
+          <option value="">Select an account</option>
+          ${accounts.map((account) => `<option value="${account.id}" ${selected(values.sourceAccountId, account.id)}>${account.name} · ${formatEuro(account.availableBalance)} available</option>`).join('')}
+        </select>${errorText('sourceAccountId', errors)}
+      </div>
+      <div class="field">
+        <label for="beneficiaryId">To beneficiary</label>
+        <select id="beneficiaryId" name="beneficiaryId" ${invalid(errors.beneficiaryId)} ${describedBy('beneficiaryId', errors)}>
+          <option value="">Select a beneficiary</option>
+          ${beneficiaries.map((beneficiary) => `<option value="${beneficiary.id}" ${selected(values.beneficiaryId, beneficiary.id)}>${beneficiary.name}</option>`).join('')}
+        </select>${errorText('beneficiaryId', errors)}
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="amount">Amount</label>
+          <div class="currency-control"><span>€</span><input id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${escapeHtml(values.amount)}" aria-describedby="amount-hint${errors.amount ? ' amount-error' : ''}" ${invalid(errors.amount)}></div>
+          ${errorText('amount', errors)}
+        </div>
+        <div class="field">
+          <label for="reference">Reference <span class="optional">(optional)</span></label>
+          <input id="reference" name="reference" type="text" maxlength="80" placeholder="What is this transfer for?" value="${escapeHtml(values.reference)}" ${invalid(errors.reference)} ${describedBy('reference', errors)}>
+          ${errorText('reference', errors)}
+        </div>
+      </div>
+      <p class="hint" id="amount-hint">EUR only · Up to two decimal places</p>
+      <div class="actions"><button class="button button-primary" type="submit">Review transfer <span aria-hidden="true">→</span></button></div>
+    </form>
+    <label class="demo-controls" for="demo-outcome">Simulated response
+      <select id="demo-outcome">
+        <option value="success">Normal confirmation</option>
+        <option value="timeout_once">Delayed response, then retry</option>
+        <option value="insufficient_funds">Insufficient funds</option>
+        <option value="session_expired">Expired demo session</option>
+        <option value="access_denied">Access denied</option>
+      </select>
+    </label>`;
+
+  content.querySelector<HTMLFormElement>('#transfer-form')!.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveValues();
+    const nextErrors = validateTransfer(values);
+    if (Object.keys(nextErrors).length) {
+      renderForm(nextErrors);
+      const firstInvalid = content.querySelector<HTMLElement>('[aria-invalid="true"]');
+      firstInvalid?.focus();
+      return;
+    }
+    lastOutcome = content.querySelector<HTMLSelectElement>('#demo-outcome')!.value as typeof lastOutcome;
+    activePayload = createTransferPayload(values);
+    activeKey = keys.forTransfer(customerId, activePayload);
+    renderReview();
+  });
+
+  content.querySelectorAll('select, input').forEach((field) => {
+    field.addEventListener('input', saveValues);
+    field.addEventListener('change', saveValues);
+  });
+}
+
+async function renderReview(error = ''): Promise<void> {
+  quote = await adapter.quote();
+  setStep(1);
+  if (!activePayload) return;
+  const payload = activePayload;
+  const source = accounts.find(({ id }) => id === payload.sourceAccountId);
+  const beneficiary = beneficiaries.find(({ id }) => id === payload.beneficiaryId);
+  if (!source || !beneficiary) return;
+  const message = error ? `<div class="alert" role="alert"><strong>Transfer not confirmed</strong>${escapeHtml(error)}</div>` : '';
+  content.innerHTML = `
+    <section class="card" aria-labelledby="review-heading">
+      <h2 id="review-heading">Review your transfer</h2>
+      <p class="card-lead">Check the details before confirming.</p>
+      ${message}
+      <dl class="summary">
+        <div class="summary-row"><dt>From</dt><dd>${source.name}</dd></div>
+        <div class="summary-row"><dt>To</dt><dd>${beneficiary.name}</dd></div>
+        <div class="summary-row"><dt>Reference</dt><dd>${escapeHtml(payload.reference || '—')}</dd></div>
+        <div class="summary-row summary-total"><dt>Amount</dt><dd>${formatEuro(payload.amount)}</dd></div>
+        <div class="summary-row"><dt>Transfer fee</dt><dd>${formatEuro(quote.fee)}</dd></div>
+        <div class="summary-row"><dt>Estimated delivery</dt><dd>${quote.deliveryEstimate}</dd></div>
+      </dl>
+      <p class="estimate"><span class="icon" aria-hidden="true">ⓘ</span><span>${quote.simulated ? 'Fee and delivery estimate are simulated for this demo. No money will move.' : 'Quote provided by the transfer simulation.'}</span></p>
+      <div class="actions">
+        <button class="button button-secondary" id="edit-transfer" type="button">← Edit details</button>
+        <button class="button button-primary" id="confirm-transfer" type="button">Confirm transfer <span aria-hidden="true">→</span></button>
+      </div>
+    </section>`;
+  content.querySelector<HTMLButtonElement>('#edit-transfer')!.addEventListener('click', () => renderForm());
+  content.querySelector<HTMLButtonElement>('#confirm-transfer')!.addEventListener('click', confirmTransfer);
+}
+
+async function confirmTransfer(event: Event): Promise<void> {
+  const button = event.currentTarget as HTMLButtonElement;
+  button.disabled = true;
+  button.textContent = 'Confirming…';
+  if (!activeKey || !activePayload) return;
+  try {
+    const receipt = await adapter.submit({ customerId, idempotencyKey: activeKey, payload: activePayload, outcome: lastOutcome });
+    renderReceipt(receipt);
+  } catch (error) {
+    const message = error instanceof TransferError ? error.message : 'Something went wrong. Please try again.';
+    renderReview(message);
+  }
+}
+
+function renderReceipt(receipt: Awaited<ReturnType<typeof adapter.submit>>): void {
+  setStep(2);
+  const source = accounts.find(({ id }) => id === receipt.sourceAccountId);
+  const beneficiary = beneficiaries.find(({ id }) => id === receipt.beneficiaryId);
+  if (!source || !beneficiary) return;
+  content.innerHTML = `
+    <section class="card" aria-labelledby="receipt-heading">
+      <div class="receipt-mark" aria-hidden="true">✓</div>
+      <h2 id="receipt-heading" tabindex="-1">Transfer submitted</h2>
+      <p class="card-lead">Your simulated transfer was submitted. Keep this receipt for your records.</p>
+      <div class="receipt-reference"><span>Payment reference</span><strong>${receipt.paymentReference}</strong></div>
+      <div class="receipt-reference"><span>Status</span><strong>${escapeHtml(receipt.status)}</strong></div>
+      <dl class="summary">
+        <div class="summary-row"><dt>From</dt><dd>${source.name}</dd></div>
+        <div class="summary-row"><dt>To</dt><dd>${beneficiary.name}</dd></div>
+        <div class="summary-row"><dt>Transfer amount</dt><dd>${formatEuro(receipt.amount)}</dd></div>
+        <div class="summary-row"><dt>Reference</dt><dd>${escapeHtml(receipt.reference || '—')}</dd></div>
+        <div class="summary-row"><dt>Transfer fee</dt><dd>${formatEuro(quote.fee)}</dd></div>
+        <div class="summary-row"><dt>Estimated delivery</dt><dd>${quote.deliveryEstimate}</dd></div>
+      </dl>
+      <p class="estimate"><span class="icon" aria-hidden="true">ⓘ</span><span>This is a simulated receipt. No real payment was made.</span></p>
+      <div class="actions"><button class="button button-primary" id="new-transfer" type="button">Make another transfer</button></div>
+    </section>`;
+  content.querySelector<HTMLButtonElement>('#new-transfer')!.addEventListener('click', () => {
+    Object.assign(values, { sourceAccountId: '', beneficiaryId: '', amount: '', reference: '' });
+    activePayload = undefined;
+    activeKey = undefined;
+    renderForm();
+  });
+  content.querySelector<HTMLElement>('#receipt-heading')!.focus();
+}
+
+function saveValues(): void {
+  const form = content.querySelector<HTMLFormElement>('#transfer-form');
+  if (!form) return;
+  Object.assign(values, Object.fromEntries(new FormData(form)));
+}
+
+function setStep(index: number): void {
+  progressItems.forEach((item, itemIndex) => {
+    item.classList.toggle('active', itemIndex === index);
+    if (itemIndex === index) item.setAttribute('aria-current', 'step');
+    else item.removeAttribute('aria-current');
+  });
+}
+
+function selected(value: string, option: string): string { return value === option ? 'selected' : ''; }
+function invalid(error: string | undefined): string { return error ? 'aria-invalid="true"' : ''; }
+function errorText(name: keyof TransferValues, errors: Partial<Record<keyof TransferValues, string>>): string { return errors[name] ? `<p class="field-error" id="${name}-error" role="alert">${errors[name]}</p>` : ''; }
+function describedBy(name: keyof TransferValues, errors: Partial<Record<keyof TransferValues, string>>): string { return errors[name] ? `aria-describedby="${name}-error"` : ''; }
+function escapeHtml(value: string): string { return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character); }
