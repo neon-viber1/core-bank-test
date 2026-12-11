@@ -1,0 +1,53 @@
+
+> @core-bank/synthetic-e2e@ test /workspace/core-bank/tests/e2e
+> playwright test
+
+[WebServer] (node:5028) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:5041) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] 
+[WebServer]   dist/client.js  21.6kb
+[WebServer] 
+[WebServer] ⚡ Done in 9ms
+[WebServer] (node:5077) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:5093) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 28 tests using 1 worker
+
+(node:5105) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › test/walkthrough.spec.ts:7:1 › walks from demo sign-in to a €25 receipt and safely repeats it (2.8s)
+  ✓   2 [chromium] › test/walkthrough.spec.ts:81:1 › rapid identical submits share one payment; a changed payload conflicts (90ms)
+  ✓   3 [chromium] › test/walkthrough.spec.ts:107:1 › rejects expired and invalid codes, then expires sessions (90ms)
+  ✓   4 [chromium] › test/walkthrough.spec.ts:122:1 › insufficient funds and changed ownership cannot mutate another customer account (61ms)
+  ✓   5 [chromium] › test/walkthrough.spec.ts:138:1 › simulated rail timeout keeps values and retry posts exactly once (1.7s)
+  ✓   6 [chromium] › test/walkthrough.spec.ts:162:1 › a €60 timeout retry posts after excluding its own pending hold (90ms)
+  ✓   7 [chromium] › test/walkthrough.spec.ts:182:1 › reviewed references remain reserved when another transfer is submitted first (84ms)
+  ✓   8 [chromium] › test/walkthrough.spec.ts:194:1 › expired code entered in the login screen is rejected instead of renewed on submit (1.3s)
+  ✓   9 [chromium] › test/walkthrough.spec.ts:213:1 › editing reviewed transfer details reserves a fresh idempotency key and reference (1.3s)
+  ✓  10 [chromium] › test/walkthrough.spec.ts:227:1 › activity typing keeps its input focused and both fields show keyboard focus (1.2s)
+  ✓  11 [chromium] › test/walkthrough.spec.ts:242:1 › operations sees a read-only dashboard without transfer controls or browser errors (638ms)
+  ✓  12 [chromium] › test/walkthrough.spec.ts:252:1 › switching customers after a receipt clears the previous transfer state (1.4s)
+  ✓  13 [chromium] › test/walkthrough.spec.ts:271:1 › cancellation releases available balance without creating postings (70ms)
+  ✓  14 [chromium] › test/walkthrough.spec.ts:291:1 › operations audit is read-only, customers stay isolated, and reset restores fixtures (844ms)
+(node:5266) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  15 [mobile-chromium] › test/walkthrough.spec.ts:7:1 › walks from demo sign-in to a €25 receipt and safely repeats it (3.3s)
+  ✓  16 [mobile-chromium] › test/walkthrough.spec.ts:81:1 › rapid identical submits share one payment; a changed payload conflicts (95ms)
+  ✓  17 [mobile-chromium] › test/walkthrough.spec.ts:107:1 › rejects expired and invalid codes, then expires sessions (91ms)
+  ✓  18 [mobile-chromium] › test/walkthrough.spec.ts:122:1 › insufficient funds and changed ownership cannot mutate another customer account (76ms)
+  ✓  19 [mobile-chromium] › test/walkthrough.spec.ts:138:1 › simulated rail timeout keeps values and retry posts exactly once (1.5s)
+  ✓  20 [mobile-chromium] › test/walkthrough.spec.ts:162:1 › a €60 timeout retry posts after excluding its own pending hold (97ms)
+  ✓  21 [mobile-chromium] › test/walkthrough.spec.ts:182:1 › reviewed references remain reserved when another transfer is submitted first (62ms)
+  ✓  22 [mobile-chromium] › test/walkthrough.spec.ts:194:1 › expired code entered in the login screen is rejected instead of renewed on submit (1.4s)
+  ✓  23 [mobile-chromium] › test/walkthrough.spec.ts:213:1 › editing reviewed transfer details reserves a fresh idempotency key and reference (1.7s)
+  ✓  24 [mobile-chromium] › test/walkthrough.spec.ts:227:1 › activity typing keeps its input focused and both fields show keyboard focus (1.4s)
+  ✓  25 [mobile-chromium] › test/walkthrough.spec.ts:242:1 › operations sees a read-only dashboard without transfer controls or browser errors (863ms)
+  ✓  26 [mobile-chromium] › test/walkthrough.spec.ts:252:1 › switching customers after a receipt clears the previous transfer state (1.7s)
+  ✓  27 [mobile-chromium] › test/walkthrough.spec.ts:271:1 › cancellation releases available balance without creating postings (71ms)
+  ✓  28 [mobile-chromium] › test/walkthrough.spec.ts:291:1 › operations audit is read-only, customers stay isolated, and reset restores fixtures (1.0s)
+
+  28 passed (34.9s)

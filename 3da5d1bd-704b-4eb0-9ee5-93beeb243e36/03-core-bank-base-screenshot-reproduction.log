@@ -1,0 +1,37 @@
+
+Running 1 test using 1 worker
+
+(node:574) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chromium] › test/walkthrough.spec.ts:6:1 › walks from demo sign-in to a €25 receipt and safely repeats it (3.1s)
+
+
+  1) [chromium] › test/walkthrough.spec.ts:6:1 › walks from demo sign-in to a €25 receipt and safely repeats it 
+
+    Error: EACCES: permission denied, open '/state/artifacts/core-bank-desktop.png'
+
+      53 |
+      54 |   if (testInfo.project.name === 'chromium') {
+    > 55 |     await page.screenshot({ path: '/state/artifacts/core-bank-desktop.png', fullPage: true });
+         |     ^
+      56 |   } else {
+      57 |     const columns = await page.locator('.account-grid').evaluate((element) => getComputedStyle(element).gridTemplateColumns);
+      58 |     expect(columns.trim().split(/\s+/)).toHaveLength(1);
+        at /tmp/core-bank-base-repro/core-bank/tests/e2e/test/walkthrough.spec.ts:55:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/walkthrough-walks-from-dem-57faa-ceipt-and-safely-repeats-it-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/walkthrough-walks-from-dem-57faa-ceipt-and-safely-repeats-it-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/walkthrough-walks-from-dem-57faa-ceipt-and-safely-repeats-it-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/walkthrough-walks-from-dem-57faa-ceipt-and-safely-repeats-it-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › test/walkthrough.spec.ts:6:1 › walks from demo sign-in to a €25 receipt and safely repeats it 

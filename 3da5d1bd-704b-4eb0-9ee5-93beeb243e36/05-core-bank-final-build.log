@@ -3,6 +3,6 @@
 > tsc --noEmit && esbuild src/client.ts --bundle --format=esm --outfile=dist/client.js
 
 
-  dist/client.js  17.6kb
+  dist/client.js  21.6kb
 
 ⚡ Done in 9ms

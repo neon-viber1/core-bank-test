@@ -1,0 +1,48 @@
+{
+  "reset_session": {
+    "original": "session-001",
+    "afterReset": "session-001",
+    "staleTokenStatus": 200,
+    "staleTokenCustomer": "customer-02"
+  },
+  "pending_retry": {
+    "firstStatus": 504,
+    "retryStatus": 422,
+    "retryBody": {
+      "message": "There is not enough available balance for this transfer."
+    }
+  },
+  "preview_race": {
+    "preview": "SIM-EUR-000001",
+    "intervening": "SIM-EUR-000001",
+    "reviewedActual": "SIM-EUR-000002"
+  },
+  "filter_focus_style": {
+    "outlineStyle": "none",
+    "outlineWidth": "0px"
+  },
+  "filter_typing": {
+    "value": "s",
+    "focused": ""
+  },
+  "amount_focus_style": {
+    "outlineStyle": "none",
+    "outlineWidth": "0px"
+  },
+  "expired_ui_code": {
+    "signedIn": 1,
+    "error": []
+  },
+  "operations_transfer": {
+    "pageErrors": [
+      "TypeError: Cannot read properties of undefined (reading 'available')"
+    ],
+    "flow": ""
+  },
+  "customer_switch_transfer": {
+    "pageErrors": [
+      "TypeError: Cannot read properties of undefined (reading 'name')"
+    ],
+    "flow": ""
+  }
+}
