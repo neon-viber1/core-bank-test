@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createFreshStore,
+  getStore,
+  resetStore,
   type DemoSession,
   type LedgerEntry,
 } from '../repository/index.ts';
@@ -189,7 +191,7 @@ test('rejects invalid currencies and unsafe ledger values or totals', () => {
 });
 
 test('denies missing, expired, operations and cross-customer sessions on list and download', () => {
-  const { store, session, service } = setup();
+  const { store, session } = setup();
   const expired: DemoSession = {
     customerId: session.customerId,
     role: 'customer',
@@ -208,6 +210,7 @@ test('denies missing, expired, operations and cross-customer sessions on list an
     expiresAt: '2026-04-01T00:00:00.000Z',
   };
   store.sessions.push(operations);
+  const service = createStatementService(store, () => currentTime);
 
   for (const deniedSession of [expired, operations]) {
     assert.throws(() => service.listAccounts(deniedSession), StatementAccessDeniedError);
@@ -235,6 +238,111 @@ test('denies missing, expired, operations and cross-customer sessions on list an
   );
   assert.throws(
     () => service.listAccounts({ ...session, expiresAt: '2026-04-02T00:00:00.000Z' }),
+    StatementAccessDeniedError,
+  );
+});
+
+test('requires the exact stored session capability instead of matching public session fields', () => {
+  const store = createFreshStore();
+  const session: DemoSession = {
+    customerId: 'customer-mara-02',
+    role: 'customer',
+    expiresAt: '2026-04-01T00:00:00.000Z',
+  };
+  store.sessions.push(session);
+  addEntry(store, {
+    id: 'ledger-mara-private', accountId: 'acct-checking-02',
+    amount: { minor: 4_321, currency: 'EUR' }, createdAt: '2026-02-10T00:00:00.000Z',
+  });
+  const service = createStatementService(store, () => currentTime);
+  const reconstructedSession = { ...session };
+
+  assert.deepEqual(service.listAccounts(session).map(({ id }) => id), ['acct-checking-02']);
+  assert.throws(() => service.listAccounts(reconstructedSession), StatementAccessDeniedError);
+  assert.throws(
+    () => service.getStatement(reconstructedSession, 'acct-checking-02', '2026-02'),
+    StatementAccessDeniedError,
+  );
+  assert.throws(
+    () => service.downloadCsv(reconstructedSession, 'acct-checking-02', '2026-02'),
+    StatementAccessDeniedError,
+  );
+});
+
+test('rejects a stored session object whose owner or expiry was mutated after service creation', () => {
+  const store = createFreshStore();
+  const session: DemoSession = {
+    customerId: 'customer-ray-01',
+    role: 'customer',
+    expiresAt: '2026-04-01T00:00:00.000Z',
+  };
+  store.sessions.push(session);
+  addEntry(store, {
+    id: 'ledger-mara-private', accountId: 'acct-checking-02',
+    amount: { minor: 4_321, currency: 'EUR' }, createdAt: '2026-02-10T00:00:00.000Z',
+  });
+  const service = createStatementService(store, () => currentTime);
+
+  session.customerId = 'customer-mara-02';
+  assert.throws(() => service.listAccounts(session), StatementAccessDeniedError);
+  assert.throws(
+    () => service.getStatement(session, 'acct-checking-02', '2026-02'),
+    StatementAccessDeniedError,
+  );
+  assert.throws(
+    () => service.downloadCsv(session, 'acct-checking-02', '2026-02'),
+    StatementAccessDeniedError,
+  );
+});
+
+test('resolves the current store on each request and denies sessions cleared by reset', () => {
+  let store = createFreshStore();
+  const session: DemoSession = {
+    customerId: 'customer-ray-01',
+    role: 'customer',
+    expiresAt: '2026-04-01T00:00:00.000Z',
+  };
+  store.sessions.push(session);
+  addEntry(store, {
+    id: 'ledger-before-reset', accountId: 'acct-checking-01',
+    amount: { minor: 9_999, currency: 'EUR' }, description: 'pre-reset marker',
+    createdAt: '2026-02-10T00:00:00.000Z',
+  });
+  const service = createStatementService(() => store, () => currentTime);
+
+  assert.match(service.downloadCsv(session, 'acct-checking-01', '2026-02'), /pre-reset marker/);
+  store = createFreshStore();
+  assert.throws(
+    () => service.downloadCsv(session, 'acct-checking-01', '2026-02'),
+    StatementAccessDeniedError,
+  );
+});
+
+test('a service created from the default repository reacquires it after resetStore', () => {
+  const store = resetStore();
+  const session: DemoSession = {
+    customerId: 'customer-ray-01',
+    role: 'customer',
+    expiresAt: '2026-04-01T00:00:00.000Z',
+  };
+  store.sessions.push(session);
+  store.ledgerEntries.push({
+    id: 'ledger-default-before-reset',
+    postingGroupId: 'posting-default-before-reset',
+    accountId: 'acct-checking-01',
+    amount: { minor: 777, currency: 'EUR' },
+    status: 'posted',
+    description: 'default reset marker',
+    createdAt: '2026-02-10T00:00:00.000Z',
+  });
+  const service = createStatementService(store, () => currentTime);
+  assert.equal(getStore(), store);
+  assert.match(service.downloadCsv(session, 'acct-checking-01', '2026-02'), /default reset marker/);
+
+  resetStore();
+  assert.notEqual(getStore(), store);
+  assert.throws(
+    () => service.downloadCsv(session, 'acct-checking-01', '2026-02'),
     StatementAccessDeniedError,
   );
 });

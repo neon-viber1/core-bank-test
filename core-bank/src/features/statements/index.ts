@@ -17,7 +17,7 @@ export async function mountStatementPage(
   root: HTMLElement,
   options: StatementPageOptions,
 ): Promise<void> {
-  const service = options.service ?? createStatementService(getStore());
+  const service = options.service ?? createStatementService(() => getStore());
   root.replaceChildren();
   const page = element('section', 'statement-page');
   const heading = element('h1');

@@ -72,6 +72,10 @@ test('statement screen supports keyboard selection, CSV download, empty and deni
     assert.match(csv, /"Credits","EUR 123\.50"/);
     assert.match(csv, /"Debits","EUR 25\.00"/);
     assert.match(csv, /"Net","EUR \+98\.50"/);
+    await page.evaluate(() => window.dispatchEvent(new Event('statement-demo-reset')));
+    await page.getByRole('button', { name: 'Download CSV statement' }).click();
+    await page.getByText('Access denied. Sign in with an active customer session to view statements.').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Download CSV statement' }).isDisabled(), true);
 
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await mobile.goto(baseUrl);
@@ -80,6 +84,15 @@ test('statement screen supports keyboard selection, CSV download, empty and deni
     await mkdir(dirname(mobilePath), { recursive: true });
     await mobile.screenshot({ path: mobilePath, fullPage: true });
     assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+
+    const longDescription = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await longDescription.goto(`${baseUrl}/?long-description=1`);
+    await longDescription.getByText('3 posted entries for 2026-02.').waitFor();
+    assert.equal(await longDescription.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    const longDescriptionPath = process.env.STATEMENT_MOBILE_LONG_DESCRIPTION_SCREENSHOT
+      || join(tmpdir(), 'statement-mobile-long-description.png');
+    await mkdir(dirname(longDescriptionPath), { recursive: true });
+    await longDescription.screenshot({ path: longDescriptionPath, fullPage: true });
 
     const denied = await browser.newPage();
     await denied.goto(`${baseUrl}/?access=denied`);
