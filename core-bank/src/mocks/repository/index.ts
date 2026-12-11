@@ -27,6 +27,50 @@ export type LedgerEntry = {
   createdAt: string;
 };
 
+export type TransferStatus = 'pending' | 'posted' | 'failed';
+
+export type TransferStatusTransition = {
+  status: TransferStatus;
+  createdAt: string;
+  detail: string;
+};
+
+export type Transfer = {
+  id: string;
+  customerId: string;
+  idempotencyKey: string;
+  sourceAccountId: string;
+  beneficiaryId: string;
+  amount: Money;
+  status: TransferStatus;
+  reference: string;
+  createdAt: string;
+  statusHistory: TransferStatusTransition[];
+};
+
+export type TransferSnapshot = Readonly<Omit<Transfer, 'amount' | 'statusHistory'>> & {
+  amount: Readonly<Money>;
+  statusHistory: readonly Readonly<TransferStatusTransition>[];
+};
+
+export type TransferSubmissionPayload = {
+  sourceAccountId: string;
+  beneficiaryId: string;
+  amount: Money;
+};
+
+export type TransferIdempotencyRecord = {
+  readonly customerId: string;
+  readonly key: string;
+  readonly transferId: string;
+  readonly payload: Readonly<{
+    sourceAccountId: string;
+    beneficiaryId: string;
+    amount: Readonly<Money>;
+  }>;
+  readonly result?: TransferSnapshot;
+};
+
 export type Beneficiary = {
   id: string;
   customerId: string;
@@ -41,15 +85,17 @@ export type OperationsUser = {
 };
 
 export type DemoSession = {
-  customerId: string;
-  role: 'customer' | 'operations';
-  expiresAt: string;
+  readonly customerId: string;
+  readonly role: 'customer' | 'operations';
+  readonly expiresAt: string;
 };
 
 export type RepositoryStore = {
   customers: Customer[];
   accounts: Account[];
   ledgerEntries: LedgerEntry[];
+  transfers: TransferSnapshot[];
+  transferIdempotencyRecords: TransferIdempotencyRecord[];
   beneficiaries: Beneficiary[];
   operationsUsers: OperationsUser[];
   sessions: DemoSession[];
@@ -127,6 +173,8 @@ export function createFreshStore(): RepositoryStore {
     customers,
     accounts,
     ledgerEntries,
+    transfers: [],
+    transferIdempotencyRecords: [],
     beneficiaries: [
       {
         id: 'beneficiary-ray-01',
@@ -152,6 +200,12 @@ export type MockRepository = {
   getStore: () => RepositoryStore;
   reset: () => RepositoryStore;
 };
+
+export function registerSession(store: RepositoryStore, session: DemoSession): DemoSession {
+  const registeredSession = Object.freeze({ ...session });
+  store.sessions.push(registeredSession);
+  return registeredSession;
+}
 
 export function createRepository(): MockRepository {
   let store = createFreshStore();
