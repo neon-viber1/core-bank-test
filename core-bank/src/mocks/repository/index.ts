@@ -323,6 +323,10 @@ export function createRepository(options: {
       return copyPayment(original);
     }
 
+    if (scheduledFor && Date.parse(scheduledFor) < Date.parse(submittedAt)) {
+      throw new TransferError('invalid_schedule', 'scheduledFor must not be in the past');
+    }
+
     validateMoney(submission.amount, 'amount', true);
     validateMoney(submission.fee, 'fee', false);
     const totalMinor = submission.amount.minor + submission.fee.minor;
@@ -392,6 +396,13 @@ export function createRepository(options: {
       throw new TransferError('payment_not_found', 'Payment is not available to this customer');
     }
     if (payment.status === input.status) return copyPayment(payment);
+    if (
+      payment.scheduledFor &&
+      (input.status === 'pending' || input.status === 'posted') &&
+      Date.parse(transitionedAt) < Date.parse(payment.scheduledFor)
+    ) {
+      throw new TransferError('payment_not_due', 'Scheduled payment is not due yet');
+    }
 
     const allowed: Record<TransferStatus, TransferStatus[]> = {
       scheduled: ['pending', 'failed', 'cancelled'],

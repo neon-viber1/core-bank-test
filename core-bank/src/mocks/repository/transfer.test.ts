@@ -123,7 +123,7 @@ test('uses per-repository configured limits instead of demo defaults', () => {
 });
 
 test('allows exactly 500,000 minor units per customer across accounts and isolates customers and days', () => {
-  const repository = transferRepository();
+  const { repository, setTime } = transferHarness();
   repository.getStore().accounts[0]!.availableBalance.minor = 500_000;
   repository.getStore().accounts[0]!.currentBalance.minor = 500_000;
   for (let index = 0; index < 5; index += 1) {
@@ -148,11 +148,58 @@ test('allows exactly 500,000 minor units per customer across accounts and isolat
     amount: { minor: 100_000, currency: 'EUR' },
     idempotencyKey: 'mara-capacity',
   }));
-  const nextDayRepository = transferRepository({ now: '2026-02-04T00:00:00.000Z' });
-  submitOrThrow(nextDayRepository, submission({
+  setTime('2026-02-04T00:00:00.000Z');
+  const nextDay = submitOrThrow(repository, submission({
     amount: { minor: 1, currency: 'EUR' },
     idempotencyKey: 'next-utc-day',
   }));
+  assert.equal(nextDay.countedDay, '2026-02-04');
+});
+
+test('rejects past schedules and keeps future capacity unavailable until its scheduled time', () => {
+  const { repository, setTime } = transferHarness({
+    limits: { perPaymentMinor: 1_000, perCustomerDailyMinor: 1_000 },
+  });
+  const beforePastSchedule = snapshot(repository);
+  assertTransferError(() => submitOrThrow(repository, submission({
+    scheduledFor: '2026-02-03T11:59:59.999Z',
+    idempotencyKey: 'past-schedule',
+  })), 'invalid_schedule');
+  assert.equal(snapshot(repository), beforePastSchedule);
+
+  submitOrThrow(repository, submission({ idempotencyKey: 'today-capacity' }));
+  const futureSubmission = submission({
+    scheduledFor: '2026-02-04T12:00:00.000Z',
+    idempotencyKey: 'future-capacity',
+  });
+  const future = submitOrThrow(repository, futureSubmission);
+  const beforeEarlyTransition = snapshot(repository);
+  assertTransferError(() => repository.transitionTransfer({
+    session: raySession,
+    paymentId: future.id,
+    status: 'pending',
+  }), 'payment_not_due');
+  assert.equal(snapshot(repository), beforeEarlyTransition);
+  assertTransferError(() => repository.transitionTransfer({
+    session: raySession,
+    paymentId: future.id,
+    status: 'posted',
+  }), 'payment_not_due');
+  assert.equal(snapshot(repository), beforeEarlyTransition);
+  assertTransferError(() => submitOrThrow(repository, submission({
+    idempotencyKey: 'today-capacity-over',
+  })), 'daily_limit_exceeded');
+
+  setTime('2026-02-04T12:00:00.000Z');
+  const pending = repository.transitionTransfer({ session: raySession, paymentId: future.id, status: 'pending' });
+  const posted = repository.transitionTransfer({ session: raySession, paymentId: future.id, status: 'posted' });
+  assert.equal(pending.status, 'pending');
+  assert.equal(posted.status, 'posted');
+  assert.equal(posted.countedDay, '2026-02-04');
+  setTime('2026-02-05T12:00:00.000Z');
+  const retry = repository.submitTransfer(futureSubmission);
+  assert.equal(retry.id, posted.id);
+  assert.equal(retry.status, 'posted');
 });
 
 test('uses scheduled UTC date for daily capacity across UTC midnight', () => {
@@ -402,14 +449,22 @@ test('scheduled payments transition through pending to posted with reserved and 
   assert.equal(account.currentBalance.minor, 250_000);
   assert.equal(account.availableBalance.minor, 247_400);
 
-  setTime('2026-02-03T12:01:00.000Z');
+  const beforeEarlyTransition = snapshot(repository);
+  assertTransferError(() => repository.transitionTransfer({
+    session: raySession,
+    paymentId: payment.id,
+    status: 'pending',
+  }), 'payment_not_due');
+  assert.equal(snapshot(repository), beforeEarlyTransition);
+
+  setTime('2026-02-05T09:00:00.000Z');
   const pending = repository.transitionTransfer({ session: raySession, paymentId: payment.id, status: 'pending' });
-  setTime('2026-02-03T12:02:00.000Z');
+  setTime('2026-02-05T09:02:00.000Z');
   const posted = repository.transitionTransfer({ session: raySession, paymentId: payment.id, status: 'posted' });
   assert.equal(payment.status, 'scheduled');
   assert.equal(pending.status, 'pending');
   assert.equal(posted.status, 'posted');
-  assert.equal(posted.updatedAt, '2026-02-03T12:02:00.000Z');
+  assert.equal(posted.updatedAt, '2026-02-05T09:02:00.000Z');
   assert.equal(account.currentBalance.minor, 247_400);
   assert.equal(account.availableBalance.minor, 247_400);
   assert.deepEqual(posted.statusHistory.map(({ status }) => status), ['scheduled', 'pending', 'posted']);
