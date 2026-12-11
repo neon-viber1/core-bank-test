@@ -237,13 +237,14 @@ export function createRepository(
   let nextId = 1;
   const reversals = new Map<string, LedgerPosting>();
 
-  const post = (
+  const postInternal = (
     legs: PostingLeg[],
     options: {
       description?: string;
       consumeReservationId?: string;
       reversalOfPostingGroupId?: string;
     } = {},
+    allowClearingAccount = false,
   ): LedgerPosting => {
     validateLegs(legs);
     const accountById = new Map(store.accounts.map((account) => [account.id, account]));
@@ -255,7 +256,7 @@ export function createRepository(
         throw new LedgerError('invalid_posting', 'Each posting leg requires an account ID');
       }
       const account = accountById.get(leg.accountId);
-      if (!account) {
+      if (!account && !(allowClearingAccount && leg.accountId === clearingAccountId)) {
         throw new LedgerError('unknown_account', `Unknown account: ${leg.accountId}`);
       }
       validateMoney(leg.amount);
@@ -269,7 +270,7 @@ export function createRepository(
     }
 
     let reservationsAfter = reservations;
-    if (options.consumeReservationId) {
+    if (options.consumeReservationId !== undefined) {
       const reservationIndex = reservations.findIndex(
         ({ id }) => id === options.consumeReservationId,
       );
@@ -331,6 +332,11 @@ export function createRepository(
     nextId += 1;
     return clonePosting({ postingGroupId, entries });
   };
+
+  const post: MockRepository['post'] = (legs, options = {}) => postInternal(legs, {
+    description: options.description,
+    consumeReservationId: options.consumeReservationId,
+  });
 
   const reserve = (accountId: string, amount: Money): LedgerReservation => {
     validateMoney(amount);
@@ -395,19 +401,20 @@ export function createRepository(
     if (originalEntries.some((entry) => entry.reversalOfPostingGroupId)) {
       throw new LedgerError('cannot_reverse_reversal', 'A reversal posting cannot be reversed');
     }
-    const result = post(
+    const result = postInternal(
       originalEntries.map((entry) => ({
         accountId: entry.accountId,
         amount: { minor: -entry.amount.minor, currency: 'EUR' as const },
       })),
       { description: 'Reversal', reversalOfPostingGroupId: postingGroupId },
+      true,
     );
     reversals.set(postingGroupId, result);
     return clonePosting(result);
   };
 
   return {
-    getStore: () => store,
+    getStore: () => cloneStoreForRead(store),
     post,
     reserve,
     release,
@@ -420,7 +427,7 @@ export function createRepository(
       reservations = [];
       nextId = 1;
       reversals.clear();
-      return store;
+      return cloneStoreForRead(store);
     },
   };
 }
@@ -481,6 +488,17 @@ function clonePosting(posting: LedgerPosting): LedgerPosting {
   };
 }
 
+function cloneStoreForRead(store: RepositoryStore): RepositoryStore {
+  return {
+    ...store,
+    accounts: store.accounts.map((account) => ({
+      ...account,
+      currentBalance: { ...account.currentBalance },
+      availableBalance: { ...account.availableBalance },
+    })),
+  };
+}
+
 const defaultRepository = createRepository();
 
 export function getStore(): RepositoryStore {
@@ -489,4 +507,27 @@ export function getStore(): RepositoryStore {
 
 export function resetStore(): RepositoryStore {
   return defaultRepository.reset();
+}
+
+export function post(
+  legs: PostingLeg[],
+  options?: { description?: string; consumeReservationId?: string },
+): LedgerPosting {
+  return defaultRepository.post(legs, options);
+}
+
+export function reserve(accountId: string, amount: Money): LedgerReservation {
+  return defaultRepository.reserve(accountId, amount);
+}
+
+export function release(reservationId: string): LedgerReservation {
+  return defaultRepository.release(reservationId);
+}
+
+export function getReservations(): LedgerReservation[] {
+  return defaultRepository.getReservations();
+}
+
+export function reverse(postingGroupId: string): LedgerPosting {
+  return defaultRepository.reverse(postingGroupId);
 }

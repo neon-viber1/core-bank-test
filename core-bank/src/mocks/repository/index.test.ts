@@ -3,7 +3,12 @@ import test from 'node:test';
 import {
   createFreshStore,
   createRepository,
+  getReservations as getSharedReservations,
+  getStore as getSharedStore,
   LedgerError,
+  post as postShared,
+  reserve as reserveShared,
+  reverse as reverseShared,
   type Money,
   resetStore,
 } from './index.ts';
@@ -80,7 +85,27 @@ test('creates deterministic independent fixture graphs', () => {
   assert.notStrictEqual(first.getStore().accounts[0], second.getStore().accounts[0]);
 
   first.getStore().accounts[0]!.currentBalance.minor = 1;
+  assert.equal(first.getStore().accounts[0]!.currentBalance.minor, 250_000);
   assert.equal(second.getStore().accounts[0]!.currentBalance.minor, 250_000);
+});
+
+test('account snapshots cannot alter balances trusted by ledger postings', () => {
+  const repository = createSmallLedger();
+  const before = ledgerState(repository);
+  const exposed = repository.getStore();
+  exposed.accounts[0]!.currentBalance.minor = 20_000;
+  exposed.accounts[0]!.availableBalance.minor = 20_000;
+  exposed.accounts[2]!.availableBalance.minor = -1;
+
+  assert.throws(() => repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-15_000) },
+    { accountId: 'acct-checking-02', amount: euro(15_000) },
+  ]), { code: 'insufficient_funds' });
+  assert.deepEqual(ledgerState(repository), before);
+  assert.deepEqual(ledgerAccounts(repository).map(({ currentBalance, availableBalance }) => [
+    currentBalance.minor,
+    availableBalance.minor,
+  ]), [[10_000, 10_000], [2_000, 2_000]]);
 });
 
 test('reset replaces nested data, discards sessions and restores the original fixture', () => {
@@ -148,6 +173,48 @@ test('reserves, posts and reverses a balanced EUR transaction atomically', () =>
   assert.equal(repository.getStore().ledgerEntries.filter(
     ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === posting.postingGroupId,
   ).length, 2);
+});
+
+test('reverses seeded opening postings with their clearing leg and caches retries', () => {
+  const repository = createSmallLedger();
+  const originalGroup = 'posting-opening-checking-01';
+  const originalEntries = repository.getStore().ledgerEntries.filter(
+    ({ postingGroupId }) => postingGroupId === originalGroup,
+  );
+  const reversal = repository.reverse(originalGroup);
+
+  assertPostingIsBalanced(reversal);
+  assert.equal(reversal.entries.length, originalEntries.length);
+  assert.equal(reversal.entries.every(
+    ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === originalGroup,
+  ), true);
+  assert.equal(ledgerAccounts(repository)[0]!.currentBalance.minor, 0);
+  assert.deepEqual(repository.reverse(originalGroup), reversal);
+  assert.equal(repository.getStore().ledgerEntries.filter(
+    ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === originalGroup,
+  ).length, 2);
+});
+
+test('shared repository exports post and manage reservations on the default store', () => {
+  resetStore();
+  try {
+    const reservation = reserveShared('acct-checking-01', euro(2_500));
+    assert.equal(getSharedStore().accounts.find(({ id }) => id === 'acct-checking-01')!.availableBalance.minor, 247_500);
+    const posting = postShared([
+      { accountId: 'acct-checking-01', amount: euro(-2_500) },
+      { accountId: 'acct-checking-02', amount: euro(2_500) },
+    ], { consumeReservationId: reservation.id });
+
+    assertPostingIsBalanced(posting);
+    assert.equal(getSharedReservations().length, 0);
+    assert.deepEqual(reverseShared(posting.postingGroupId).entries.map(({ amount }) => amount.minor), [2_500, -2_500]);
+    assert.deepEqual(
+      ['acct-checking-01', 'acct-checking-02'].map((id) => getSharedStore().accounts.find((account) => account.id === id)!.currentBalance.minor),
+      [250_000, 175_500],
+    );
+  } finally {
+    resetStore();
+  }
 });
 
 test('aggregates multiple legs for one account before validating balances', () => {
@@ -222,6 +289,11 @@ test('rejects insufficient funds, failed reservation consumption and balance ove
     { accountId: 'acct-checking-01', amount: euro(-2_500) },
     { accountId: 'acct-checking-02', amount: euro(2_500) },
   ], { consumeReservationId: 'missing-reservation' }), { code: 'unknown_reservation' });
+  assert.deepEqual(ledgerState(repository), before);
+  assert.throws(() => repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-2_500) },
+    { accountId: 'acct-checking-02', amount: euro(2_500) },
+  ], { consumeReservationId: '' }), { code: 'unknown_reservation' });
   assert.deepEqual(ledgerState(repository), before);
 
   const overflow = createSmallLedger({
