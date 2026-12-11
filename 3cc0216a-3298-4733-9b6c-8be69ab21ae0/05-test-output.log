@@ -1,0 +1,236 @@
+Node.js: v22.24.0
+pnpm: 9.14.2
+--- pnpm focused test suite ---
+TAP version 13
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 1 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 2.278527
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 2 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 1.567181
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 3 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 1.643171
+  type: 'test'
+  ...
+# Subtest: account snapshots cannot alter balances trusted by ledger postings
+ok 4 - account snapshots cannot alter balances trusted by ledger postings
+  ---
+  duration_ms: 2.072865
+  type: 'test'
+  ...
+# Subtest: store views forward mutable collection replacements without exposing account state
+ok 5 - store views forward mutable collection replacements without exposing account state
+  ---
+  duration_ms: 0.526438
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 6 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 1.25679
+  type: 'test'
+  ...
+# Subtest: replacing shared sessions signs out and reset does not reuse posting IDs
+ok 7 - replacing shared sessions signs out and reset does not reuse posting IDs
+  ---
+  duration_ms: 3.353936
+  type: 'test'
+  ...
+# Subtest: reserves, posts and reverses a balanced EUR transaction atomically
+ok 8 - reserves, posts and reverses a balanced EUR transaction atomically
+  ---
+  duration_ms: 2.66141
+  type: 'test'
+  ...
+# Subtest: reverses seeded opening postings with their clearing leg and caches retries
+ok 9 - reverses seeded opening postings with their clearing leg and caches retries
+  ---
+  duration_ms: 1.13207
+  type: 'test'
+  ...
+# Subtest: rejects a stale seeded reversal after reset while allowing the restored posting
+ok 10 - rejects a stale seeded reversal after reset while allowing the restored posting
+  ---
+  duration_ms: 1.884081
+  type: 'test'
+  ...
+# Subtest: shared repository exports post and manage reservations on the default store
+ok 11 - shared repository exports post and manage reservations on the default store
+  ---
+  duration_ms: 0.973964
+  type: 'test'
+  ...
+# Subtest: aggregates multiple legs for one account before validating balances
+ok 12 - aggregates multiple legs for one account before validating balances
+  ---
+  duration_ms: 0.362836
+  type: 'test'
+  ...
+# Subtest: uses exact integer sums when safe legs have unsafe intermediate totals
+ok 13 - uses exact integer sums when safe legs have unsafe intermediate totals
+  ---
+  duration_ms: 0.478675
+  type: 'test'
+  ...
+# Subtest: rejects malformed, unbalanced and unknown-account postings without mutation
+ok 14 - rejects malformed, unbalanced and unknown-account postings without mutation
+  ---
+  duration_ms: 1.294692
+  type: 'test'
+  ...
+# Subtest: rejects insufficient funds, failed reservation consumption and balance overflow atomically
+ok 15 - rejects insufficient funds, failed reservation consumption and balance overflow atomically
+  ---
+  duration_ms: 3.432867
+  type: 'test'
+  ...
+# Subtest: rejects a reversal that would overdraw and keeps its original posting intact
+ok 16 - rejects a reversal that would overdraw and keeps its original posting intact
+  ---
+  duration_ms: 0.969062
+  type: 'test'
+  ...
+# Subtest: returns defensive history and reservation snapshots, and reset clears ledger state
+ok 17 - returns defensive history and reservation snapshots, and reset clears ledger state
+  ---
+  duration_ms: 1.181003
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 714.232347
+pnpm_test_exit=0
+--- documented Node focused test suite ---
+TAP version 13
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 1 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 2.785471
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 2 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 1.5315
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 3 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 1.18779
+  type: 'test'
+  ...
+# Subtest: account snapshots cannot alter balances trusted by ledger postings
+ok 4 - account snapshots cannot alter balances trusted by ledger postings
+  ---
+  duration_ms: 1.877764
+  type: 'test'
+  ...
+# Subtest: store views forward mutable collection replacements without exposing account state
+ok 5 - store views forward mutable collection replacements without exposing account state
+  ---
+  duration_ms: 0.404746
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 6 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 1.166573
+  type: 'test'
+  ...
+# Subtest: replacing shared sessions signs out and reset does not reuse posting IDs
+ok 7 - replacing shared sessions signs out and reset does not reuse posting IDs
+  ---
+  duration_ms: 5.408388
+  type: 'test'
+  ...
+# Subtest: reserves, posts and reverses a balanced EUR transaction atomically
+ok 8 - reserves, posts and reverses a balanced EUR transaction atomically
+  ---
+  duration_ms: 1.415681
+  type: 'test'
+  ...
+# Subtest: reverses seeded opening postings with their clearing leg and caches retries
+ok 9 - reverses seeded opening postings with their clearing leg and caches retries
+  ---
+  duration_ms: 3.120986
+  type: 'test'
+  ...
+# Subtest: rejects a stale seeded reversal after reset while allowing the restored posting
+ok 10 - rejects a stale seeded reversal after reset while allowing the restored posting
+  ---
+  duration_ms: 1.615926
+  type: 'test'
+  ...
+# Subtest: shared repository exports post and manage reservations on the default store
+ok 11 - shared repository exports post and manage reservations on the default store
+  ---
+  duration_ms: 1.033562
+  type: 'test'
+  ...
+# Subtest: aggregates multiple legs for one account before validating balances
+ok 12 - aggregates multiple legs for one account before validating balances
+  ---
+  duration_ms: 1.292271
+  type: 'test'
+  ...
+# Subtest: uses exact integer sums when safe legs have unsafe intermediate totals
+ok 13 - uses exact integer sums when safe legs have unsafe intermediate totals
+  ---
+  duration_ms: 0.603594
+  type: 'test'
+  ...
+# Subtest: rejects malformed, unbalanced and unknown-account postings without mutation
+ok 14 - rejects malformed, unbalanced and unknown-account postings without mutation
+  ---
+  duration_ms: 1.097172
+  type: 'test'
+  ...
+# Subtest: rejects insufficient funds, failed reservation consumption and balance overflow atomically
+ok 15 - rejects insufficient funds, failed reservation consumption and balance overflow atomically
+  ---
+  duration_ms: 1.85993
+  type: 'test'
+  ...
+# Subtest: rejects a reversal that would overdraw and keeps its original posting intact
+ok 16 - rejects a reversal that would overdraw and keeps its original posting intact
+  ---
+  duration_ms: 0.893288
+  type: 'test'
+  ...
+# Subtest: returns defensive history and reservation snapshots, and reset clears ledger state
+ok 17 - returns defensive history and reservation snapshots, and reset clears ledger state
+  ---
+  duration_ms: 0.823703
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 368.155728
+node_test_exit=0
+--- strict TypeScript check ---
+Version 7.0.2
+typecheck_exit=0
+--- pnpm workspace script availability ---
+ ERR_PNPM_RECURSIVE_EXEC_NO_PACKAGE  No package found in this workspace
+pnpm_exec_exit=1
