@@ -81,7 +81,6 @@ export type TransferSubmission = {
   amount: { minor: number; currency: string };
   fee: { minor: number; currency: string };
   idempotencyKey: string;
-  submittedAt?: string;
   scheduledFor?: string;
 };
 
@@ -207,7 +206,6 @@ export type MockRepository = {
     session: DemoSession;
     paymentId: string;
     status: TransferStatus;
-    transitionedAt?: string;
   }) => TransferPayment;
   limits: Readonly<TransferLimits>;
 };
@@ -222,10 +220,14 @@ type IdempotencyRecord = {
   paymentId: string;
 };
 
-export function createRepository(options: { limits?: Partial<TransferLimits> } = {}): MockRepository {
+export function createRepository(options: {
+  limits?: Partial<TransferLimits>;
+  clock?: () => Date;
+} = {}): MockRepository {
   let store = createFreshStore();
   const limits: Readonly<TransferLimits> = Object.freeze({ ...defaultTransferLimits, ...options.limits });
   const idempotency = new Map<string, IdempotencyRecord>();
+  const clock = options.clock ?? (() => new Date());
   let nextPaymentNumber = 1;
 
   for (const [name, value] of Object.entries(limits)) {
@@ -254,11 +256,18 @@ export function createRepository(options: { limits?: Partial<TransferLimits> } =
     }
   }
 
-  function parseTimestamp(value: string | undefined, fallback: string, field: string): string {
-    const timestamp = value ?? fallback;
-    const parsed = Date.parse(timestamp);
+  function currentTimestamp(): string {
+    const currentTime = clock();
+    if (!(currentTime instanceof Date) || !Number.isFinite(currentTime.getTime())) {
+      throw new TransferError('invalid_clock', 'Repository clock must return a valid date');
+    }
+    return currentTime.toISOString();
+  }
+
+  function parseScheduledTimestamp(value: string): string {
+    const parsed = Date.parse(value);
     if (!Number.isFinite(parsed)) {
-      throw new TransferError('invalid_date', `${field} must be a valid date-time`);
+      throw new TransferError('invalid_date', 'scheduledFor must be a valid date-time');
     }
     return new Date(parsed).toISOString();
   }
@@ -273,7 +282,7 @@ export function createRepository(options: { limits?: Partial<TransferLimits> } =
   }
 
   function submitTransfer(submission: TransferSubmission): TransferPayment {
-    const submittedAt = parseTimestamp(submission.submittedAt, fixtureTimestamp, 'submittedAt');
+    const submittedAt = currentTimestamp();
     authorize(submission.session, submittedAt);
 
     const sourceAccount = store.accounts.find(({ id }) => id === submission.sourceAccountId);
@@ -290,13 +299,15 @@ export function createRepository(options: { limits?: Partial<TransferLimits> } =
 
     const scheduledFor = submission.scheduledFor === undefined
       ? undefined
-      : parseTimestamp(submission.scheduledFor, submittedAt, 'scheduledFor');
+      : parseScheduledTimestamp(submission.scheduledFor);
     const countedDay = (scheduledFor ?? submittedAt).slice(0, 10);
     const payload = JSON.stringify({
       sourceAccountId: submission.sourceAccountId,
       beneficiaryId: submission.beneficiaryId,
-      amount: submission.amount,
-      fee: submission.fee,
+      amountMinor: submission.amount.minor,
+      amountCurrency: submission.amount.currency,
+      feeMinor: submission.fee.minor,
+      feeCurrency: submission.fee.currency,
       scheduledFor,
     });
     const idempotencyKey = `${submission.session.customerId}:${submission.idempotencyKey}`;
@@ -309,7 +320,7 @@ export function createRepository(options: { limits?: Partial<TransferLimits> } =
       if (!original) {
         throw new TransferError('payment_not_found', 'Original payment no longer exists');
       }
-      return original;
+      return copyPayment(original);
     }
 
     validateMoney(submission.amount, 'amount', true);
@@ -366,22 +377,21 @@ export function createRepository(options: { limits?: Partial<TransferLimits> } =
     store.payments.push(payment);
     idempotency.set(idempotencyKey, { payload, paymentId: payment.id });
     nextPaymentNumber += 1;
-    return payment;
+    return copyPayment(payment);
   }
 
   function transitionTransfer(input: {
     session: DemoSession;
     paymentId: string;
     status: TransferStatus;
-    transitionedAt?: string;
   }): TransferPayment {
+    const transitionedAt = currentTimestamp();
+    authorize(input.session, transitionedAt);
     const payment = store.payments.find(({ id }) => id === input.paymentId);
     if (!payment || payment.customerId !== input.session.customerId) {
       throw new TransferError('payment_not_found', 'Payment is not available to this customer');
     }
-    const transitionedAt = parseTimestamp(input.transitionedAt, payment.updatedAt, 'transitionedAt');
-    authorize(input.session, transitionedAt);
-    if (payment.status === input.status) return payment;
+    if (payment.status === input.status) return copyPayment(payment);
 
     const allowed: Record<TransferStatus, TransferStatus[]> = {
       scheduled: ['pending', 'failed', 'cancelled'],
@@ -431,7 +441,7 @@ export function createRepository(options: { limits?: Partial<TransferLimits> } =
     payment.status = input.status;
     payment.updatedAt = transitionedAt;
     payment.statusHistory.push({ status: input.status, changedAt: transitionedAt });
-    return payment;
+    return copyPayment(payment);
   }
 
   return {
@@ -445,6 +455,15 @@ export function createRepository(options: { limits?: Partial<TransferLimits> } =
       nextPaymentNumber = 1;
       return store;
     },
+  };
+}
+
+function copyPayment(payment: TransferPayment): TransferPayment {
+  return {
+    ...payment,
+    amount: { ...payment.amount },
+    fee: { ...payment.fee },
+    statusHistory: payment.statusHistory.map((change) => ({ ...change })),
   };
 }
 

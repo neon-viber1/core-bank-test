@@ -17,13 +17,29 @@ const maraSession: DemoSession = {
   role: 'customer',
   expiresAt: '2027-01-01T00:00:00.000Z',
 };
-const submittedAt = '2026-02-03T12:00:00.000Z';
+const defaultRequestTime = '2026-02-03T12:00:00.000Z';
 let nextKey = 1;
 
-function transferRepository() {
-  const repository = createRepository();
+function transferHarness(options: {
+  now?: string;
+  limits?: { perPaymentMinor?: number; perCustomerDailyMinor?: number };
+} = {}) {
+  let currentTime = new Date(options.now ?? defaultRequestTime);
+  const repository = createRepository({
+    limits: options.limits,
+    clock: () => new Date(currentTime.getTime()),
+  });
   repository.getStore().sessions.push(raySession, maraSession);
-  return repository;
+  return {
+    repository,
+    setTime: (time: string) => {
+      currentTime = new Date(time);
+    },
+  };
+}
+
+function transferRepository(options: Parameters<typeof transferHarness>[0] = {}) {
+  return transferHarness(options).repository;
 }
 
 function submission(overrides: Partial<TransferSubmission> = {}): TransferSubmission {
@@ -34,7 +50,6 @@ function submission(overrides: Partial<TransferSubmission> = {}): TransferSubmis
     amount: { minor: 1_000, currency: 'EUR' },
     fee: { minor: 0, currency: 'EUR' },
     idempotencyKey: `key-${nextKey++}`,
-    submittedAt,
     ...overrides,
   };
 }
@@ -83,10 +98,9 @@ test('allows the exact fee-inclusive per-payment limit and rejects one minor uni
 });
 
 test('uses per-repository configured limits instead of demo defaults', () => {
-  const repository = createRepository({
+  const { repository } = transferHarness({
     limits: { perPaymentMinor: 2_000, perCustomerDailyMinor: 3_000 },
   });
-  repository.getStore().sessions.push(raySession);
   const first = submitOrThrow(repository, submission({
     amount: { minor: 1_900, currency: 'EUR' },
     fee: { minor: 100, currency: 'EUR' },
@@ -102,8 +116,7 @@ test('uses per-repository configured limits instead of demo defaults', () => {
     idempotencyKey: 'configured-daily-over',
   })), 'daily_limit_exceeded');
 
-  const disabled = createRepository({ limits: { perPaymentMinor: 0 } });
-  disabled.getStore().sessions.push(raySession);
+  const { repository: disabled } = transferHarness({ limits: { perPaymentMinor: 0 } });
   const beforeDisabled = snapshot(disabled);
   assertTransferError(() => submitOrThrow(disabled, submission({ idempotencyKey: 'zero-limit' })), 'payment_limit_exceeded');
   assert.equal(snapshot(disabled), beforeDisabled);
@@ -135,37 +148,35 @@ test('allows exactly 500,000 minor units per customer across accounts and isolat
     amount: { minor: 100_000, currency: 'EUR' },
     idempotencyKey: 'mara-capacity',
   }));
-  submitOrThrow(repository, submission({
+  const nextDayRepository = transferRepository({ now: '2026-02-04T00:00:00.000Z' });
+  submitOrThrow(nextDayRepository, submission({
     amount: { minor: 1, currency: 'EUR' },
     idempotencyKey: 'next-utc-day',
-    submittedAt: '2026-02-04T00:00:00.000Z',
   }));
 });
 
 test('uses scheduled UTC date for daily capacity across UTC midnight', () => {
-  const repository = transferRepository();
+  const { repository, setTime } = transferHarness({ now: '2026-02-03T23:59:59.999Z' });
   repository.getStore().accounts[0]!.availableBalance.minor = 500_000;
   repository.getStore().accounts[0]!.currentBalance.minor = 500_000;
   const scheduled = submitOrThrow(repository, submission({
     amount: { minor: 100_000, currency: 'EUR' },
-    submittedAt: '2026-02-03T23:59:59.999Z',
     scheduledFor: '2026-02-04T00:00:00.000Z',
     idempotencyKey: 'scheduled-utc-day',
   }));
   assert.equal(scheduled.status, 'scheduled');
   assert.equal(scheduled.countedDay, '2026-02-04');
   const baseline = snapshot(repository);
+  setTime('2026-02-04T00:00:00.000Z');
   for (let index = 0; index < 4; index += 1) {
     submitOrThrow(repository, submission({
       amount: { minor: 100_000, currency: 'EUR' },
-      submittedAt: '2026-02-04T23:59:59.999Z',
       idempotencyKey: `scheduled-day-${index}`,
     }));
   }
   const fullDay = snapshot(repository);
   assertTransferError(() => submitOrThrow(repository, submission({
     amount: { minor: 1, currency: 'EUR' },
-    submittedAt: '2026-02-04T23:59:59.999Z',
     idempotencyKey: 'scheduled-day-over',
   })), 'daily_limit_exceeded');
   assert.notEqual(fullDay, baseline);
@@ -215,20 +226,27 @@ test('rejects invalid currencies and unsafe amounts or sums without mutation', (
 });
 
 test('identical retries return original payment after status changes; conflicting payloads fail', () => {
-  const repository = transferRepository();
+  const { repository, setTime } = transferHarness();
   const originalInput = submission({ idempotencyKey: 'retry-key' });
   const payment = submitOrThrow(repository, originalInput);
   const account = repository.getStore().accounts[0]!;
   const afterSubmitBalance = account.availableBalance.minor;
+  setTime('2026-02-03T12:01:00.000Z');
   repository.transitionTransfer({
     session: raySession,
     paymentId: payment.id,
     status: 'posted',
-    transitionedAt: '2026-02-03T12:01:00.000Z',
   });
   const currentBalance = account.currentBalance.minor;
-  const retry = submitOrThrow(repository, { ...originalInput, submittedAt: '2026-02-03T12:05:00.000Z' });
-  assert.strictEqual(retry, payment);
+  const retry = submitOrThrow(repository, {
+    ...originalInput,
+    amount: { currency: 'EUR', minor: originalInput.amount.minor },
+    fee: { currency: 'EUR', minor: originalInput.fee.minor },
+  });
+  assert.notStrictEqual(retry, payment);
+  assert.equal(retry.id, payment.id);
+  assert.equal(retry.status, 'posted');
+  assert.equal(payment.status, 'pending');
   assert.equal(account.availableBalance.minor, afterSubmitBalance);
   assert.equal(account.currentBalance.minor, currentBalance);
   assert.equal(repository.getStore().payments.length, 1);
@@ -245,11 +263,80 @@ test('identical retries return original payment after status changes; conflictin
   assert.equal(snapshot(repository), beforeConflict);
 });
 
-test('failed and cancelled payments release reservations; reversal releases original daily capacity', () => {
-  const repository = createRepository({
+test('payment results are detached so caller edits cannot alter capacity or posting amounts', () => {
+  const { repository } = transferHarness({
+    limits: { perPaymentMinor: 1_000, perCustomerDailyMinor: 1_000 },
+  });
+  const paymentResult = submitOrThrow(repository, submission({
+    amount: { minor: 1_000, currency: 'EUR' },
+    idempotencyKey: 'detached-result',
+  }));
+  paymentResult.status = 'failed';
+  paymentResult.amount.minor = 1;
+  paymentResult.statusHistory[0]!.status = 'failed';
+
+  const storedPayment = repository.getStore().payments[0]!;
+  assert.equal(storedPayment.status, 'pending');
+  assert.equal(storedPayment.amount.minor, 1_000);
+  assert.equal(storedPayment.statusHistory[0]!.status, 'pending');
+  const beforeRejected = snapshot(repository);
+  assertTransferError(() => submitOrThrow(repository, submission({
+    amount: { minor: 1, currency: 'EUR' },
+    idempotencyKey: 'detached-result-capacity',
+  })), 'daily_limit_exceeded');
+  assert.equal(snapshot(repository), beforeRejected);
+
+  const postedResult = repository.transitionTransfer({
+    session: raySession,
+    paymentId: storedPayment.id,
+    status: 'posted',
+  });
+  assert.equal(postedResult.amount.minor, 1_000);
+  assert.equal(postedResult.status, 'posted');
+  assert.equal(repository.getStore().accounts[0]!.currentBalance.minor, 249_000);
+});
+
+test('competing submissions cannot exceed the final customer daily capacity', async () => {
+  const { repository } = transferHarness({
     limits: { perPaymentMinor: 100_000, perCustomerDailyMinor: 100_000 },
   });
-  repository.getStore().sessions.push(raySession);
+  let snapshotWhenRejected = '';
+  const firstInput = submission({
+    amount: { minor: 99_900, currency: 'EUR' },
+    fee: { minor: 100, currency: 'EUR' },
+    idempotencyKey: 'daily-race-a',
+  });
+  const secondInput = submission({
+    amount: { minor: 99_900, currency: 'EUR' },
+    fee: { minor: 100, currency: 'EUR' },
+    idempotencyKey: 'daily-race-b',
+  });
+  const outcomes = await Promise.allSettled([
+    Promise.resolve().then(() => submitOrThrow(repository, firstInput)),
+    Promise.resolve().then(() => {
+      try {
+        return submitOrThrow(repository, secondInput);
+      } catch (error) {
+        snapshotWhenRejected = snapshot(repository);
+        throw error;
+      }
+    }),
+  ]);
+  assert.equal(outcomes.filter(({ status }) => status === 'fulfilled').length, 1);
+  assert.equal(outcomes.filter(({ status }) => status === 'rejected').length, 1);
+  assert.equal(repository.getStore().payments.length, 1);
+  assert.equal(repository.getStore().accounts[0]!.availableBalance.minor, 150_000);
+  const rejected = outcomes.find(({ status }) => status === 'rejected');
+  assert.ok(rejected && rejected.status === 'rejected');
+  assert.ok(rejected.reason instanceof TransferError);
+  assert.equal(rejected.reason.code, 'daily_limit_exceeded');
+  assert.equal(snapshot(repository), snapshotWhenRejected);
+});
+
+test('failed and cancelled payments release reservations; reversal releases original daily capacity', () => {
+  const { repository, setTime } = transferHarness({
+    limits: { perPaymentMinor: 100_000, perCustomerDailyMinor: 100_000 },
+  });
   const account = repository.getStore().accounts[0]!;
   const failed = submitOrThrow(repository, submission({
     amount: { minor: 100_000, currency: 'EUR' },
@@ -269,27 +356,33 @@ test('failed and cancelled payments release reservations; reversal releases orig
     amount: { minor: 100_000, currency: 'EUR' },
     idempotencyKey: 'will-reverse',
   }));
-  repository.transitionTransfer({ session: raySession, paymentId: posted.id, status: 'posted' });
+  setTime('2026-02-03T12:01:00.000Z');
+  const postedPayment = repository.transitionTransfer({
+    session: raySession,
+    paymentId: posted.id,
+    status: 'posted',
+  });
+  assert.equal(postedPayment.updatedAt, '2026-02-03T12:01:00.000Z');
   const fullDay = snapshot(repository);
   assertTransferError(() => submitOrThrow(repository, submission({
     amount: { minor: 1, currency: 'EUR' },
     idempotencyKey: 'posted-consumes-capacity',
   })), 'daily_limit_exceeded');
   assert.equal(snapshot(repository), fullDay);
-  repository.transitionTransfer({
+  setTime('2026-02-04T12:00:00.000Z');
+  const reversed = repository.transitionTransfer({
     session: raySession,
     paymentId: posted.id,
     status: 'reversed',
-    transitionedAt: '2026-02-04T12:00:00.000Z',
   });
-  assert.equal(posted.status, 'reversed');
+  assert.equal(reversed.status, 'reversed');
+  assert.equal(reversed.countedDay, '2026-02-03');
   assert.equal(account.currentBalance.minor, 250_000);
   assert.equal(account.availableBalance.minor, 250_000);
   assertBalancedPostingGroups(repository);
 
   const remainingCapacity = submitOrThrow(repository, submission({
     amount: { minor: 100_000, currency: 'EUR' },
-    submittedAt: '2026-02-03T23:59:59.999Z',
     idempotencyKey: 'capacity-after-reversal',
   }));
   assert.equal(remainingCapacity.status, 'pending');
@@ -297,7 +390,7 @@ test('failed and cancelled payments release reservations; reversal releases orig
 });
 
 test('scheduled payments transition through pending to posted with reserved and current balances', () => {
-  const repository = transferRepository();
+  const { repository, setTime } = transferHarness();
   const account = repository.getStore().accounts[0]!;
   const payment = submitOrThrow(repository, submission({
     amount: { minor: 2_500, currency: 'EUR' },
@@ -309,12 +402,17 @@ test('scheduled payments transition through pending to posted with reserved and 
   assert.equal(account.currentBalance.minor, 250_000);
   assert.equal(account.availableBalance.minor, 247_400);
 
-  repository.transitionTransfer({ session: raySession, paymentId: payment.id, status: 'pending' });
-  repository.transitionTransfer({ session: raySession, paymentId: payment.id, status: 'posted' });
-  assert.equal(payment.status, 'posted');
+  setTime('2026-02-03T12:01:00.000Z');
+  const pending = repository.transitionTransfer({ session: raySession, paymentId: payment.id, status: 'pending' });
+  setTime('2026-02-03T12:02:00.000Z');
+  const posted = repository.transitionTransfer({ session: raySession, paymentId: payment.id, status: 'posted' });
+  assert.equal(payment.status, 'scheduled');
+  assert.equal(pending.status, 'pending');
+  assert.equal(posted.status, 'posted');
+  assert.equal(posted.updatedAt, '2026-02-03T12:02:00.000Z');
   assert.equal(account.currentBalance.minor, 247_400);
   assert.equal(account.availableBalance.minor, 247_400);
-  assert.deepEqual(payment.statusHistory.map(({ status }) => status), ['scheduled', 'pending', 'posted']);
+  assert.deepEqual(posted.statusHistory.map(({ status }) => status), ['scheduled', 'pending', 'posted']);
   assertBalancedPostingGroups(repository);
 });
 
@@ -322,7 +420,9 @@ test('same-state transitions are idempotent and terminal transitions reject with
   const repository = transferRepository();
   const payment = submitOrThrow(repository, submission());
   const same = repository.transitionTransfer({ session: raySession, paymentId: payment.id, status: 'pending' });
-  assert.strictEqual(same, payment);
+  assert.notStrictEqual(same, payment);
+  assert.equal(same.id, payment.id);
+  assert.equal(same.status, payment.status);
   repository.transitionTransfer({ session: raySession, paymentId: payment.id, status: 'failed' });
   const before = snapshot(repository);
   assertTransferError(() => repository.transitionTransfer({
@@ -335,11 +435,18 @@ test('same-state transitions are idempotent and terminal transitions reject with
 
 test('validates session expiry and account and beneficiary ownership', () => {
   const repository = transferRepository();
-  const baseline = snapshot(repository);
-  assertTransferError(() => submitOrThrow(repository, submission({
-    session: { ...raySession, expiresAt: '2026-02-03T12:00:00.000Z' },
+  const expiredSession: DemoSession = {
+    customerId: 'customer-ray-01',
+    role: 'customer',
+    expiresAt: '2026-02-03T11:59:59.999Z',
+  };
+  repository.getStore().sessions.push(expiredSession);
+  const backdatedRequest = Object.assign(submission({
+    session: expiredSession,
     idempotencyKey: 'expired',
-  })), 'unauthorized');
+  }), { submittedAt: '2020-01-01T00:00:00.000Z' });
+  const baseline = snapshot(repository);
+  assertTransferError(() => submitOrThrow(repository, backdatedRequest), 'unauthorized');
   assertTransferError(() => submitOrThrow(repository, submission({
     session: maraSession,
     idempotencyKey: 'wrong-account',
@@ -348,6 +455,29 @@ test('validates session expiry and account and beneficiary ownership', () => {
     beneficiaryId: 'beneficiary-mara-01',
     idempotencyKey: 'wrong-beneficiary',
   })), 'forbidden_beneficiary');
+  assert.equal(snapshot(repository), baseline);
+});
+
+test('submission and transition authorization use the injected clock, not caller or prior timestamps', () => {
+  const expiredSession: DemoSession = {
+    customerId: 'customer-ray-01',
+    role: 'customer',
+    expiresAt: '2026-02-03T12:01:00.000Z',
+  };
+  const { repository, setTime } = transferHarness({ now: '2026-02-03T12:00:00.000Z' });
+  repository.getStore().sessions.push(expiredSession);
+  const payment = submitOrThrow(repository, submission({
+    session: expiredSession,
+    idempotencyKey: 'expires-after-submit',
+  }));
+
+  setTime('2026-02-03T12:02:00.000Z');
+  const baseline = snapshot(repository);
+  assertTransferError(() => repository.transitionTransfer({
+    session: expiredSession,
+    paymentId: payment.id,
+    status: 'posted',
+  }), 'unauthorized');
   assert.equal(snapshot(repository), baseline);
 });
 
