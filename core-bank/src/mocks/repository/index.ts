@@ -425,7 +425,6 @@ export function createRepository(
       ledgerEntries = freezeEntries(store.ledgerEntries);
       setLedgerEntries = attachLedgerHistory(store, ledgerEntries);
       reservations = [];
-      nextId = 1;
       reversals.clear();
       return cloneStoreForRead(store);
     },
@@ -489,7 +488,7 @@ function clonePosting(posting: LedgerPosting): LedgerPosting {
 }
 
 function cloneStoreForRead(store: RepositoryStore): RepositoryStore {
-  return {
+  const snapshot = {
     ...store,
     accounts: store.accounts.map((account) => ({
       ...account,
@@ -497,6 +496,14 @@ function cloneStoreForRead(store: RepositoryStore): RepositoryStore {
       availableBalance: { ...account.availableBalance },
     })),
   };
+  Object.defineProperty(snapshot, 'sessions', {
+    enumerable: true,
+    get: () => store.sessions,
+    set: (sessions: DemoSession[]) => {
+      store.sessions = sessions;
+    },
+  });
+  return snapshot;
 }
 
 const defaultRepository = createRepository();

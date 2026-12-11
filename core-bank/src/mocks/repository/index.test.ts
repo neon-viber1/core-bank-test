@@ -120,6 +120,13 @@ test('reset replaces nested data, discards sessions and restores the original fi
     role: 'customer',
     expiresAt: '2026-01-15T11:00:00.000Z',
   });
+  mutated.sessions = [];
+  assert.equal(repository.getStore().sessions.length, 0);
+  mutated.sessions = [{
+    customerId: 'customer-ray-01',
+    role: 'customer',
+    expiresAt: '2026-01-15T11:00:00.000Z',
+  }];
 
   const reset = repository.reset();
   assert.deepEqual(reset, baseline);
@@ -135,6 +142,37 @@ test('reset replaces nested data, discards sessions and restores the original fi
     expiresAt: '2026-01-15T11:00:00.000Z',
   });
   assert.deepEqual(resetStore(), baseline);
+});
+
+test('replacing shared sessions signs out and reset does not reuse posting IDs', () => {
+  resetStore();
+  const sharedView = getSharedStore();
+  sharedView.sessions = [{
+    customerId: 'customer-ray-01',
+    role: 'customer',
+    expiresAt: '2026-01-15T11:00:00.000Z',
+  }];
+  assert.equal(getSharedStore().sessions.length, 1);
+  sharedView.sessions = [];
+  assert.equal(getSharedStore().sessions.length, 0);
+
+  const repository = createSmallLedger();
+  const original = repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-1_000) },
+    { accountId: 'acct-checking-02', amount: euro(1_000) },
+  ]);
+  repository.reset();
+  const current = repository.post([
+    { accountId: 'acct-checking-01', amount: euro(-2_000) },
+    { accountId: 'acct-checking-02', amount: euro(2_000) },
+  ]);
+
+  assert.notEqual(current.postingGroupId, original.postingGroupId);
+  assert.throws(() => repository.reverse(original.postingGroupId), { code: 'unknown_posting_group' });
+  assert.deepEqual(ledgerAccounts(repository).map(({ currentBalance }) => currentBalance.minor), [8_000, 4_000]);
+  assert.equal(repository.getStore().ledgerEntries.some(
+    ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === original.postingGroupId,
+  ), false);
 });
 
 test('reserves, posts and reverses a balanced EUR transaction atomically', () => {
