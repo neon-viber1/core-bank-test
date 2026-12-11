@@ -1,0 +1,2 @@
+expired session: {"errors":[],"state":{"cancelButtonCount":0,"visibleAlert":"Your session may have expired. Sign in again to view payment history."}}
+payment posted after render: {"errors":[],"state":{"statusText":"Status: posted","cancelButtonCount":0,"visibleAlert":"The payment could not be cancelled. Its latest status is shown below."}}

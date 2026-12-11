@@ -1,0 +1,178 @@
+TAP version 13
+# Subtest: history renders readable status and ordered timestamped transitions
+ok 1 - history renders readable status and ordered timestamped transitions
+  ---
+  duration_ms: 8.420818
+  type: 'test'
+  ...
+# Subtest: failed cancellation refreshes a payment that posted after rendering
+ok 2 - failed cancellation refreshes a payment that posted after rendering
+  ---
+  duration_ms: 2.230292
+  type: 'test'
+  ...
+# Subtest: expired session feedback replaces stale payment controls
+ok 3 - expired session feedback replaces stale payment controls
+  ---
+  duration_ms: 1.63271
+  type: 'test'
+  ...
+# Subtest: an unavailable history is explained without rendering stale controls
+ok 4 - an unavailable history is explained without rendering stale controls
+  ---
+  duration_ms: 0.730383
+  type: 'test'
+  ...
+# Subtest: immediate payments begin pending and idempotent retries reserve funds once
+ok 5 - immediate payments begin pending and idempotent retries reserve funds once
+  ---
+  duration_ms: 17.087272
+  type: 'test'
+  ...
+# Subtest: a different payload under the same customer idempotency key conflicts atomically
+ok 6 - a different payload under the same customer idempotency key conflicts atomically
+  ---
+  duration_ms: 3.218317
+  type: 'test'
+  ...
+# Subtest: invalid changed retries conflict before amount or beneficiary validation
+ok 7 - invalid changed retries conflict before amount or beneficiary validation
+  ---
+  duration_ms: 1.23301
+  type: 'test'
+  ...
+# Subtest: a repeated already-due scheduled request remains idempotent
+ok 8 - a repeated already-due scheduled request remains idempotent
+  ---
+  duration_ms: 0.827954
+  type: 'test'
+  ...
+# Subtest: scheduled timestamps without an explicit timezone are rejected without mutation
+ok 9 - scheduled timestamps without an explicit timezone are rejected without mutation
+  ---
+  duration_ms: 0.651291
+  type: 'test'
+  ...
+# Subtest: scheduled timestamps reject sub-millisecond precision and invalid calendar dates
+ok 10 - scheduled timestamps reject sub-millisecond precision and invalid calendar dates
+  ---
+  duration_ms: 1.121251
+  type: 'test'
+  ...
+# Subtest: scheduled payment remains scheduled before due and becomes pending at the exact due instant
+ok 11 - scheduled payment remains scheduled before due and becomes pending at the exact due instant
+  ---
+  duration_ms: 1.526857
+  type: 'test'
+  ...
+# Subtest: processing just after the due instant also makes a scheduled payment pending
+ok 12 - processing just after the due instant also makes a scheduled payment pending
+  ---
+  duration_ms: 0.843743
+  type: 'test'
+  ...
+# Subtest: a scheduled payment submitted at or after its due instant starts pending
+ok 13 - a scheduled payment submitted at or after its due instant starts pending
+  ---
+  duration_ms: 5.352897
+  type: 'test'
+  ...
+# Subtest: posting appends balanced ledger entries and reversal appends compensating entries
+ok 14 - posting appends balanced ledger entries and reversal appends compensating entries
+  ---
+  duration_ms: 7.214108
+  type: 'test'
+  ...
+# Subtest: failure releases a pending reservation and repeated settlement cannot append effects
+ok 15 - failure releases a pending reservation and repeated settlement cannot append effects
+  ---
+  duration_ms: 1.290092
+  type: 'test'
+  ...
+# Subtest: cancellation releases pending funds and cannot cancel after posting
+ok 16 - cancellation releases pending funds and cannot cancel after posting
+  ---
+  duration_ms: 8.259315
+  type: 'test'
+  ...
+# Subtest: scheduled payment fails at due time when funds are no longer available
+ok 17 - scheduled payment fails at due time when funds are no longer available
+  ---
+  duration_ms: 0.836094
+  type: 'test'
+  ...
+# Subtest: insufficient immediate funds and insufficient posting leave balances and ledger atomic
+ok 18 - insufficient immediate funds and insufficient posting leave balances and ledger atomic
+  ---
+  duration_ms: 0.971184
+  type: 'test'
+  ...
+# Subtest: owner-only reads and mutations reject other, expired and reset-cleared sessions
+ok 19 - owner-only reads and mutations reject other, expired and reset-cleared sessions
+  ---
+  duration_ms: 15.498666
+  type: 'test'
+  ...
+# Subtest: session identity prevents fabricated, mutated, reset-revived and scheduler sessions
+ok 20 - session identity prevents fabricated, mutated, reset-revived and scheduler sessions
+  ---
+  duration_ms: 1.696585
+  type: 'test'
+  ...
+# Subtest: session issuance rejects normalized invalid dates and sub-millisecond expiry
+ok 21 - session issuance rejects normalized invalid dates and sub-millisecond expiry
+  ---
+  duration_ms: 0.593148
+  type: 'test'
+  ...
+# Subtest: reset restores clock, fixture, sessions and stable ordered transition timestamps
+ok 22 - reset restores clock, fixture, sessions and stable ordered transition timestamps
+  ---
+  duration_ms: 0.994405
+  type: 'test'
+  ...
+# Subtest: clock rejects backwards, fractional and unsafe advances without changing time
+ok 23 - clock rejects backwards, fractional and unsafe advances without changing time
+  ---
+  duration_ms: 0.354632
+  type: 'test'
+  ...
+# Subtest: default service shares the resettable default repository clock and fixtures
+ok 24 - default service shares the resettable default repository clock and fixtures
+  ---
+  duration_ms: 0.346565
+  type: 'test'
+  ...
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 25 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 4.581796
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 26 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 2.772907
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 27 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 2.875606
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 28 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 1.735969
+  type: 'test'
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1263.338218

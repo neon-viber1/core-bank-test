@@ -1,0 +1,6 @@
+Node.js: v22.24.0
+pnpm: 9.14.2
+TypeScript: Version 7.0.2
+Playwright: Version 1.66.0
+Chromium: Google Chrome for Testing 160.0.8195.19 
+CI/build configuration files: 0
