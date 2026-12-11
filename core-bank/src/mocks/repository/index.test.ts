@@ -19,6 +19,7 @@ test('seeds two customers, three masked customer accounts, beneficiaries and ope
   assert.equal(store.beneficiaries.length, 2);
   assert.equal(store.operationsUsers.length, 1);
   assert.equal(store.sessions.length, 0);
+  assert.equal(store.payments.length, 0);
 
   for (const account of store.accounts) {
     assert.equal(customerIds.has(account.customerId), true);
