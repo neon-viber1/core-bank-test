@@ -36,4 +36,14 @@ resetStore();
 const freshStore = getStore();
 ```
 
-This repository is a fixture store, not an authorization boundary. Consumers must enforce session ownership and payment invariants before changing or exposing data.
+## Submit demo transfers
+
+`createRepository({ limits })` configures per-instance transfer limits. Defaults are 100,000 EUR minor units (€1,000) per payment and 500,000 EUR minor units (€5,000) per customer per UTC calendar day. These are configurable demo assumptions, not production banking rules. Exact limits are accepted. Both limits include the explicitly supplied, nonnegative fee; this mock does not calculate fees.
+
+Register a customer session in `getStore().sessions` before submitting. `submitTransfer()` checks the session expiry, source-account and beneficiary ownership, EUR money values, limits, and the source account's fee-inclusive available balance. A submission is pending, or scheduled when `scheduledFor` is supplied. A scheduled payment counts against the UTC day of its scheduled timestamp; other payments count against their submission UTC day. Scheduled, pending and posted payments consume that day's customer-wide capacity across accounts. Failed and cancelled payments release it, and reversal releases capacity on the original counted day.
+
+The customer/idempotency-key pair is scoped per repository. An identical retry returns its original payment even after a status change; a different payload conflicts. `transitionTransfer()` supports scheduled-to-pending/failed/cancelled, pending-to-posted/failed/cancelled, and posted-to-reversed transitions. Same-state retries are idempotent. Reservations reduce available balance on submission. Posting debits current balance and appends a balanced clearing posting; failure or cancellation releases the reservation; reversal appends compensating balanced postings.
+
+Reset replaces all fixture data, payments, and idempotency state with deterministic initial data. Transfer validation and mutation are synchronous within one repository instance, so concurrent calls in this single-process mock cannot pass the same capacity or balance check. This is not a distributed transaction guarantee.
+
+The fixture store remains publicly mutable through `getStore()`. Direct mutation bypasses transfer authorization, limit checks, reservations, idempotency, and ledger invariants; this repository is not an authorization boundary.
