@@ -1,0 +1,18 @@
+
+> core-bank-simulation@0.1.0 test:e2e /workspace/core-bank
+> playwright test
+
+[WebServer] (node:2777) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2790) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 3 tests using 1 worker
+
+(node:2821) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/portal.spec.ts:3:1 › desktop portal shell shows simulation notice and keyboard focus (1.5s)
+  ✓  2 e2e/portal.spec.ts:23:1 › mobile portal remains single-column and has no horizontal overflow (963ms)
+  ✓  3 e2e/portal.spec.ts:47:1 › deep links and browser history stay in sync with the selected section (1.3s)
+
+  3 passed (7.3s)
