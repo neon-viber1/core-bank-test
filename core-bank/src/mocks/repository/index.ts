@@ -1,3 +1,5 @@
+import { clearAuthenticatedSessions } from '../audit/session-authority.ts';
+
 export type Money = {
   minor: number;
   currency: 'EUR';
@@ -44,6 +46,14 @@ export type DemoSession = {
   customerId: string;
   role: 'customer' | 'operations';
   expiresAt: string;
+};
+
+export type AuditRecord = {
+  actor: string;
+  action: 'session.sign_in' | 'payment.submitted';
+  result: 'success' | 'denied';
+  timestamp: string;
+  correlationId: string;
 };
 
 export type RepositoryStore = {
@@ -160,6 +170,7 @@ export function createRepository(): MockRepository {
     getStore: () => store,
     reset: () => {
       store = createFreshStore();
+      clearAuthenticatedSessions();
       return store;
     },
   };
