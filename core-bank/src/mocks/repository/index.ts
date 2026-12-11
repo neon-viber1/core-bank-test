@@ -27,6 +27,33 @@ export type LedgerEntry = {
   createdAt: string;
 };
 
+export type TransferStatus = 'pending' | 'posted' | 'failed';
+
+export type TransferStatusTransition = {
+  status: TransferStatus;
+  createdAt: string;
+  detail: string;
+};
+
+export type Transfer = {
+  id: string;
+  customerId: string;
+  idempotencyKey: string;
+  sourceAccountId: string;
+  beneficiaryId: string;
+  amount: Money;
+  status: TransferStatus;
+  reference: string;
+  createdAt: string;
+  statusHistory: TransferStatusTransition[];
+};
+
+export type TransferIdempotencyRecord = {
+  customerId: string;
+  key: string;
+  transferId: string;
+};
+
 export type Beneficiary = {
   id: string;
   customerId: string;
@@ -50,6 +77,8 @@ export type RepositoryStore = {
   customers: Customer[];
   accounts: Account[];
   ledgerEntries: LedgerEntry[];
+  transfers: Transfer[];
+  transferIdempotencyRecords: TransferIdempotencyRecord[];
   beneficiaries: Beneficiary[];
   operationsUsers: OperationsUser[];
   sessions: DemoSession[];
@@ -127,6 +156,8 @@ export function createFreshStore(): RepositoryStore {
     customers,
     accounts,
     ledgerEntries,
+    transfers: [],
+    transferIdempotencyRecords: [],
     beneficiaries: [
       {
         id: 'beneficiary-ray-01',
