@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { DEMO_CODE, DEMO_EMAIL, loginByApi, loginByUi, reset, signedGet, signedPost } from './support.js';
+import { mkdir } from 'node:fs/promises';
+import { DEMO_CODE, DEMO_EMAIL, RAY_EMAIL, loginByApi, loginByUi, reset, signedGet, signedPost } from './support.js';
 
 test.beforeEach(async ({ request }) => reset(request));
 
@@ -52,11 +53,13 @@ test('walks from demo sign-in to a €25 receipt and safely repeats it', async (
   await expect(page.getByText('Simulation · this is not a real payment')).toBeVisible();
 
   if (testInfo.project.name === 'chromium') {
-    await page.screenshot({ path: '/state/artifacts/core-bank-desktop.png', fullPage: true });
+    await mkdir(testInfo.outputDir, { recursive: true });
+    await page.screenshot({ path: testInfo.outputPath('core-bank-desktop.png'), fullPage: true });
   } else {
     const columns = await page.locator('.account-grid').evaluate((element) => getComputedStyle(element).gridTemplateColumns);
     expect(columns.trim().split(/\s+/)).toHaveLength(1);
-    await page.screenshot({ path: '/state/artifacts/core-bank-mobile.png', fullPage: true });
+    await mkdir(testInfo.outputDir, { recursive: true });
+    await page.screenshot({ path: testInfo.outputPath('core-bank-mobile.png'), fullPage: true });
   }
 
   await page.getByRole('button', { name: 'Repeat same submission' }).click();
@@ -90,8 +93,15 @@ test('rapid identical submits share one payment; a changed payload conflicts', a
   const state = await (await request.get('/api/test/state')).json();
   expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01').current.minor).toBe(7_500);
   expect(state.payments).toHaveLength(1);
+  expect(state.payments[0].reference).toMatch(/^SIM-EUR-\d{6}$/);
   expect(state.postings).toHaveLength(2);
+  const paymentId = state.payments[0].id;
+  expect(state.postings).toEqual(expect.arrayContaining([
+    expect.objectContaining({ paymentId, side: 'debit', accountId: 'acct-checking-01', amount: { minor: -2_500, currency: 'EUR' } }),
+    expect.objectContaining({ paymentId, side: 'credit', accountId: 'beneficiary:payee-01', amount: { minor: 2_500, currency: 'EUR' } }),
+  ]));
   expect(state.postings.reduce((sum: number, item: { amount: { minor: number } }) => sum + item.amount.minor, 0)).toBe(0);
+  expect(state.postings.every((item: { amount: { currency: string } }) => item.amount.currency === 'EUR')).toBeTruthy();
 });
 
 test('rejects expired and invalid codes, then expires sessions', async ({ request }) => {
@@ -149,6 +159,115 @@ test('simulated rail timeout keeps values and retry posts exactly once', async (
   expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01').current.minor).toBe(7_500);
 });
 
+test('a €60 timeout retry posts after excluding its own pending hold', async ({ request }) => {
+  const sessionId = await loginByApi(request);
+  const transfer = { sourceAccountId: 'acct-checking-01', beneficiaryId: 'payee-01', amountMinor: 6_000, currency: 'EUR', idempotencyKey: 'sixty-timeout-retry' };
+  await request.post('/api/test/timeout-next');
+  expect((await signedPost(request, sessionId, '/api/transfers', transfer)).status()).toBe(504);
+  let state = await (await request.get('/api/test/state')).json();
+  expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01').available.minor).toBe(4_000);
+  const retry = await signedPost(request, sessionId, '/api/transfers', transfer);
+  expect(retry.ok()).toBeTruthy();
+  const result = await retry.json();
+  state = await (await request.get('/api/test/state')).json();
+  expect(result.payment.status).toBe('posted');
+  expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01')).toMatchObject({ current: { minor: 4_000 }, available: { minor: 4_000 } });
+  expect(state.payments).toHaveLength(1);
+  expect(state.postings).toEqual(expect.arrayContaining([
+    expect.objectContaining({ paymentId: result.payment.id, side: 'debit', accountId: 'acct-checking-01', amount: { minor: -6_000, currency: 'EUR' } }),
+    expect.objectContaining({ paymentId: result.payment.id, side: 'credit', accountId: 'beneficiary:payee-01', amount: { minor: 6_000, currency: 'EUR' } }),
+  ]));
+});
+
+test('reviewed references remain reserved when another transfer is submitted first', async ({ request }) => {
+  const sessionId = await loginByApi(request);
+  const reviewedTransfer = { sourceAccountId: 'acct-checking-01', beneficiaryId: 'payee-01', amountMinor: 2_500, currency: 'EUR', idempotencyKey: 'reviewed-first' };
+  const preview = await signedPost(request, sessionId, '/api/transfers/preview-reference', reviewedTransfer);
+  const reference = (await preview.json()).reference;
+  const interveningTransfer = await signedPost(request, sessionId, '/api/transfers', { ...reviewedTransfer, idempotencyKey: 'submitted-first' });
+  expect(interveningTransfer.ok()).toBeTruthy();
+  const submitted = await signedPost(request, sessionId, '/api/transfers', reviewedTransfer);
+  expect(submitted.ok()).toBeTruthy();
+  expect((await submitted.json()).payment.reference).toBe(reference);
+});
+
+test('expired code entered in the login screen is rejected instead of renewed on submit', async ({ page, request }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Welcome to Core Bank' })).toBeVisible();
+  const resend = page.getByRole('button', { name: /Request a new code/ });
+  await expect(resend).toBeDisabled();
+  await page.clock.fastForward(30_000);
+  await expect(resend).toBeEnabled();
+  await request.post('/api/test/advance', { data: { milliseconds: 5 * 60_000 } });
+  await page.getByRole('button', { name: /sign in securely/i }).click();
+  await expect(page.getByRole('alert')).toContainText('That code has expired');
+  await expect(page.getByRole('heading', { name: /good afternoon/i })).toHaveCount(0);
+  await page.getByRole('button', { name: /Request a new code/ }).click();
+  await expect(page.getByRole('status')).toContainText('A new simulated code is ready.');
+  await expect(resend).toBeDisabled();
+  await page.getByRole('button', { name: /sign in securely/i }).click();
+  await expect(page.getByRole('heading', { name: /good afternoon/i })).toBeVisible();
+});
+
+test('editing reviewed transfer details reserves a fresh idempotency key and reference', async ({ page }) => {
+  await loginByUi(page);
+  await page.getByRole('button', { name: 'Make a transfer' }).click();
+  await page.getByRole('button', { name: /review transfer/i }).click();
+  await expect(page.locator('#preview-reference')).toHaveText('SIM-EUR-000001');
+  await page.getByRole('button', { name: 'Back to details' }).click();
+  await page.getByLabel('Amount').fill('30.00');
+  await page.getByRole('button', { name: /review transfer/i }).click();
+  await expect(page.locator('#preview-reference')).toHaveText('SIM-EUR-000002');
+  await page.getByRole('button', { name: /confirm transfer/i }).click();
+  await expect(page.locator('.receipt-total')).toHaveText('€30.00');
+  await expect(page.locator('#payment-reference')).toHaveText('SIM-EUR-000002');
+});
+
+test('activity typing keeps its input focused and both fields show keyboard focus', async ({ page }) => {
+  await loginByUi(page);
+  const filter = page.getByRole('searchbox', { name: 'Filter activity' });
+  await filter.focus();
+  await expect.poll(() => filter.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('solid');
+  await filter.pressSequentially('salary', { delay: 5 });
+  await expect(filter).toHaveValue('salary');
+  await expect(filter).toBeFocused();
+  await expect(page.getByText('Salary')).toBeVisible();
+  await page.getByRole('button', { name: 'Make a transfer' }).click();
+  const amount = page.getByLabel('Amount');
+  await amount.focus();
+  await expect.poll(() => amount.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('solid');
+});
+
+test('operations sees a read-only dashboard without transfer controls or browser errors', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(`${error.name}: ${error.message}`));
+  await loginByUi(page, 'demo.operations@corebank.test');
+  await expect(page.getByRole('link', { name: 'Transfer' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Make a transfer' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Operations' })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test('switching customers after a receipt clears the previous transfer state', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(`${error.name}: ${error.message}`));
+  await loginByUi(page);
+  await page.getByRole('button', { name: 'Make a transfer' }).click();
+  await page.getByRole('button', { name: /review transfer/i }).click();
+  await page.getByRole('button', { name: /confirm transfer/i }).click();
+  await expect(page.getByRole('heading', { name: 'You’re all set' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to Core Bank' })).toBeVisible();
+  await page.getByLabel('Demo account').selectOption(RAY_EMAIL);
+  await page.getByRole('button', { name: /sign in securely/i }).click();
+  await expect(page.getByRole('heading', { name: 'Good afternoon, Ray' })).toBeVisible();
+  await page.getByRole('link', { name: 'Transfer' }).click();
+  await expect(page.getByRole('heading', { name: 'Send money' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'You’re all set' })).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+});
+
 test('cancellation releases available balance without creating postings', async ({ request }) => {
   const sessionId = await loginByApi(request);
   const scheduled = await signedPost(request, sessionId, '/api/test/scheduled', {
@@ -198,4 +317,7 @@ test('operations audit is read-only, customers stay isolated, and reset restores
   await reset(request);
   const repeatedReset = await (await request.get('/api/test/state')).json();
   expect(repeatedReset.accounts).toEqual(state.accounts);
+  const nextCustomerSession = await loginByApi(request, RAY_EMAIL);
+  expect(nextCustomerSession).not.toBe(customerSession);
+  expect((await signedGet(request, customerSession, '/api/dashboard')).status()).toBe(401);
 });

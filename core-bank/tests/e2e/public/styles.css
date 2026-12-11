@@ -49,6 +49,7 @@ h3 { font-size: 16px; margin: 26px 0 14px; }
 .activity-section { margin-top: 37px; }
 .search-wrap { width: 210px; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 11px; border: 1px solid #e1e6ed; border-radius: 8px; background: #fff; color: #8b98aa; }
 .search-wrap input { width: 100%; min-width: 0; min-height: 0; height: 34px; padding: 0; border: 0; outline: 0; background: transparent; appearance: none; color: #253750; font-size: 12px; }
+.search-wrap input:focus-visible, .amount-input input:focus-visible { outline: 3px solid #75a8ff; outline-offset: 2px; }
 .activity-list { overflow: hidden; border: 1px solid #e5e9f0; border-radius: 12px; background: #fff; }
 .activity-row { min-height: 67px; display: flex; align-items: center; gap: 13px; padding: 11px 18px; border-bottom: 1px solid #edf0f4; }
 .activity-row:last-child { border: 0; }

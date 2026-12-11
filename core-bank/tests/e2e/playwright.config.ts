@@ -1,13 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
+import { resolve } from 'node:path';
 
-const artifactDirectory = process.env.ARTIFACT_DIR ?? '/state/artifacts';
+const artifactDirectory = resolve(process.env.ARTIFACT_DIR ?? 'test-results');
 
 export default defineConfig({
   testDir: './test',
+  outputDir: resolve(artifactDirectory, 'results'),
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [['list'], ['html', { outputFolder: `${artifactDirectory}/playwright-report`, open: 'never' }]],
+  reporter: [['list'], ['html', { outputFolder: resolve(artifactDirectory, 'playwright-report'), open: 'never' }]],
   use: {
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',

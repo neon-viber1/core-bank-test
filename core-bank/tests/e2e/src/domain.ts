@@ -55,10 +55,12 @@ export class MockBank {
   private now = Date.parse('2026-12-08T12:00:00.000Z');
   private sessionCounter = 0;
   private paymentCounter = 0;
+  private referenceCounter = 0;
   private beneficiaryCounter = 0;
   private codeIssuedAt = new Map<string, number>();
   private sessions = new Map<string, Session>();
   private idempotency = new Map<string, IdempotencyEntry>();
+  private referenceReservations = new Map<string, { fingerprint: string; reference: string }>();
   private audit: AuditEntry[] = [];
   private postings: Posting[] = [];
   private activities: Activity[] = [];
@@ -70,7 +72,7 @@ export class MockBank {
 
   readonly customers: Customer[] = [
     { id: 'customer-01', email: 'demo.customer@corebank.test', name: 'Sam Rivera', role: 'customer' },
-    { id: 'customer-02', email: 'alex.customer@corebank.test', name: 'Alex Morgan', role: 'customer' },
+    { id: 'customer-02', email: 'ray.penber@corebank.test', name: 'Ray Penber', role: 'customer' },
     { id: 'operations-01', email: 'demo.operations@corebank.test', name: 'Taylor Quinn', role: 'operations' },
   ];
   accounts: Account[] = [];
@@ -82,12 +84,13 @@ export class MockBank {
 
   reset(): void {
     this.now = Date.parse('2026-12-08T12:00:00.000Z');
-    this.sessionCounter = 0;
     this.paymentCounter = 0;
+    this.referenceCounter = 0;
     this.beneficiaryCounter = 0;
     this.codeIssuedAt.clear();
     this.sessions.clear();
     this.idempotency.clear();
+    this.referenceReservations.clear();
     this.audit = [];
     this.postings = [];
     this.payments = [];
@@ -201,9 +204,11 @@ export class MockBank {
     if (existing && existing.status !== 'pending') return { payment: existing, replayed: true };
 
     const amount = safeMoney(input.amountMinor);
-    const available = this.availableBalance(source.id);
+    const available = this.availableBalance(source.id, existing?.id);
     if (!existing && available.minor < amount.minor) throw new BankError(422, 'There is not enough available balance for this transfer.');
-    const payment = existing ?? this.newPayment(session.customerId, source.id, beneficiary.id, amount, fingerprint, input.idempotencyKey, scheduled || input.delivery === 'scheduled');
+    if (existing && available.minor < amount.minor + existing.fee.minor) throw new BankError(422, 'There is not enough available balance for this transfer.');
+    const reference = existing?.reference ?? this.reserveReference(session.customerId, input, scheduled);
+    const payment = existing ?? this.newPayment(session.customerId, source.id, beneficiary.id, amount, fingerprint, input.idempotencyKey, scheduled || input.delivery === 'scheduled', reference);
 
     if (!existing && this.timeoutNext) {
       this.timeoutNext = false;
@@ -229,7 +234,7 @@ export class MockBank {
       const payment = this.payments.find((item) => item.id === prior.paymentId);
       if (payment) return payment.reference;
     }
-    return `SIM-EUR-${String(this.paymentCounter + 1).padStart(6, '0')}`;
+    return this.reserveReference(session.customerId, input, false);
   }
 
   cancelPayment(sessionId: string | undefined, paymentId: string) {
@@ -279,10 +284,23 @@ export class MockBank {
     });
   }
 
-  private availableBalance(accountId: string): Money {
+  private reserveReference(customerId: string, input: TransferInput, scheduled: boolean): string {
+    const key = `${customerId}:${input.idempotencyKey}`;
+    const fingerprint = this.transferFingerprint(input, scheduled);
+    const existingReservation = this.referenceReservations.get(key);
+    if (existingReservation) {
+      if (existingReservation.fingerprint !== fingerprint) throw new BankError(409, 'This transfer key was already used with different details.');
+      return existingReservation.reference;
+    }
+    const reference = `SIM-EUR-${String(++this.referenceCounter).padStart(6, '0')}`;
+    this.referenceReservations.set(key, { fingerprint, reference });
+    return reference;
+  }
+
+  private availableBalance(accountId: string, excludedPaymentId?: string): Money {
     const account = this.accounts.find((item) => item.id === accountId)!;
     const held = this.payments
-      .filter((payment) => payment.sourceAccountId === accountId && (payment.status === 'scheduled' || payment.status === 'pending'))
+      .filter((payment) => payment.id !== excludedPaymentId && payment.sourceAccountId === accountId && (payment.status === 'scheduled' || payment.status === 'pending'))
       .reduce((total, payment) => total + payment.amount.minor + payment.fee.minor, 0);
     return safeMoney(account.current.minor - held);
   }
@@ -294,11 +312,11 @@ export class MockBank {
     return { ...account, available: safeMoney(account.current.minor - pending) };
   }
 
-  private newPayment(customerId: string, sourceAccountId: string, beneficiaryId: string, amount: Money, fingerprint: string, idempotencyKey: string, scheduled: boolean): Payment {
+  private newPayment(customerId: string, sourceAccountId: string, beneficiaryId: string, amount: Money, fingerprint: string, idempotencyKey: string, scheduled: boolean, reference: string): Payment {
     const sequence = ++this.paymentCounter;
     const payment: Payment = {
       id: `payment-${String(sequence).padStart(3, '0')}`,
-      reference: `SIM-EUR-${String(sequence).padStart(6, '0')}`,
+      reference,
       customerId,
       sourceAccountId,
       beneficiaryId,
@@ -316,7 +334,7 @@ export class MockBank {
   }
 
   private postPayment(payment: Payment, source: Account, beneficiary: Beneficiary, customerId: string): void {
-    const available = this.availableBalance(source.id);
+    const available = this.availableBalance(source.id, payment.id);
     if (available.minor < payment.amount.minor + payment.fee.minor) throw new BankError(422, 'There is not enough available balance for this transfer.');
     source.current = safeMoney(source.current.minor - payment.amount.minor - payment.fee.minor);
     this.postings.push(
