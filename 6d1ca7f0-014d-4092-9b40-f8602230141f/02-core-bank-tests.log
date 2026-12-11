@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 1 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 3.061403
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 2 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 4.635124
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 3 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 1.137351
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 4 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 4.23326
+  type: 'test'
+  ...
+# Subtest: allows the exact fee-inclusive per-payment limit and rejects one minor unit over
+ok 5 - allows the exact fee-inclusive per-payment limit and rejects one minor unit over
+  ---
+  duration_ms: 6.601979
+  type: 'test'
+  ...
+# Subtest: uses per-repository configured limits instead of demo defaults
+ok 6 - uses per-repository configured limits instead of demo defaults
+  ---
+  duration_ms: 1.234433
+  type: 'test'
+  ...
+# Subtest: allows exactly 500,000 minor units per customer across accounts and isolates customers and days
+ok 7 - allows exactly 500,000 minor units per customer across accounts and isolates customers and days
+  ---
+  duration_ms: 1.204622
+  type: 'test'
+  ...
+# Subtest: uses scheduled UTC date for daily capacity across UTC midnight
+ok 8 - uses scheduled UTC date for daily capacity across UTC midnight
+  ---
+  duration_ms: 0.808385
+  type: 'test'
+  ...
+# Subtest: fee-inclusive available balance check rejects without mutating repository state
+ok 9 - fee-inclusive available balance check rejects without mutating repository state
+  ---
+  duration_ms: 0.516503
+  type: 'test'
+  ...
+# Subtest: rejects invalid currencies and unsafe amounts or sums without mutation
+ok 10 - rejects invalid currencies and unsafe amounts or sums without mutation
+  ---
+  duration_ms: 0.841638
+  type: 'test'
+  ...
+# Subtest: identical retries return original payment after status changes; conflicting payloads fail
+ok 11 - identical retries return original payment after status changes; conflicting payloads fail
+  ---
+  duration_ms: 0.928198
+  type: 'test'
+  ...
+# Subtest: failed and cancelled payments release reservations; reversal releases original daily capacity
+ok 12 - failed and cancelled payments release reservations; reversal releases original daily capacity
+  ---
+  duration_ms: 0.780105
+  type: 'test'
+  ...
+# Subtest: scheduled payments transition through pending to posted with reserved and current balances
+ok 13 - scheduled payments transition through pending to posted with reserved and current balances
+  ---
+  duration_ms: 2.326292
+  type: 'test'
+  ...
+# Subtest: same-state transitions are idempotent and terminal transitions reject without mutation
+ok 14 - same-state transitions are idempotent and terminal transitions reject without mutation
+  ---
+  duration_ms: 1.220582
+  type: 'test'
+  ...
+# Subtest: validates session expiry and account and beneficiary ownership
+ok 15 - validates session expiry and account and beneficiary ownership
+  ---
+  duration_ms: 0.946861
+  type: 'test'
+  ...
+# Subtest: competing submissions cannot exceed available balance or mutate on rejection
+ok 16 - competing submissions cannot exceed available balance or mutate on rejection
+  ---
+  duration_ms: 1.05935
+  type: 'test'
+  ...
+# Subtest: reset clears payments, retry keys and restores deterministic fixture state
+ok 17 - reset clears payments, retry keys and restores deterministic fixture state
+  ---
+  duration_ms: 0.452003
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 520.979568
