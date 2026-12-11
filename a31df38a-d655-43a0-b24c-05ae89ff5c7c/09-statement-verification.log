@@ -1,0 +1,20 @@
+Environment
+Node.js v22.24.0
+TypeScript 5.9.3
+Repository inspection: no package.json, pnpm-workspace.yaml, CI workflow, lint configuration, or separate build script is present. README documents Node's test runner and standalone strict typecheck.
+
+Focused tests
+Command: env -u CLAUDECODE -u AI_AGENT node --experimental-strip-types --test src/mocks/repository/index.test.ts src/mocks/statements/index.test.ts src/features/statements/demo-fixtures.test.ts
+Result: 18 tests passed, 0 failed. Coverage includes February 2026 credits EUR 123.50, debits EUR 25.00, net EUR 98.50; UTC month boundaries; account isolation; empty months; CSV quoting and formula-like text; unsafe EUR amounts/totals; expired and unauthorized sessions; copied/mutated sessions; reset revocation; and balanced demo posting groups.
+
+Strict typecheck
+Command: env -u CLAUDECODE -u AI_AGENT tsc --noEmit --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/statements/index.ts src/features/statements/index.ts src/features/statements/demo.ts src/features/statements/demo-fixtures.ts
+Result: passed with TypeScript 5.9.3.
+
+Headless Chromium
+Command: NODE_PATH="$(npm root --global)" STATEMENT_DESKTOP_SCREENSHOT=/state/artifacts/statement-desktop.png STATEMENT_MOBILE_SCREENSHOT=/state/artifacts/statement-mobile.png STATEMENT_MOBILE_LONG_DESCRIPTION_SCREENSHOT=/state/artifacts/statement-mobile-long-description.png env -u CLAUDECODE -u AI_AGENT node --test src/features/statements/index.e2e.test.cjs
+Result: 1 E2E test passed. Verified keyboard focus, account and month changes, CSV download content and EUR totals, disabled empty-state download, access denial after repository reset and for denied/expired sessions, mobile viewport width with normal and long unbroken descriptions. Captured 1280x900 desktop and 390x844 normal and long-description mobile screenshots.
+
+Diff hygiene
+Command: git diff --check
+Result: passed.
