@@ -46,6 +46,32 @@ export type DemoSession = {
   expiresAt: string;
 };
 
+export type PaymentStatus =
+  | 'scheduled'
+  | 'pending'
+  | 'posted'
+  | 'failed'
+  | 'cancelled'
+  | 'reversed';
+
+export type PaymentTransition = {
+  status: PaymentStatus;
+  at: string;
+  description: string;
+};
+
+export type Payment = {
+  id: string;
+  customerId: string;
+  sourceAccountId: string;
+  beneficiaryId: string;
+  amount: Money;
+  idempotencyKey: string;
+  status: PaymentStatus;
+  scheduledFor?: string;
+  history: PaymentTransition[];
+};
+
 export type RepositoryStore = {
   customers: Customer[];
   accounts: Account[];
@@ -53,6 +79,7 @@ export type RepositoryStore = {
   beneficiaries: Beneficiary[];
   operationsUsers: OperationsUser[];
   sessions: DemoSession[];
+  payments: Payment[];
 };
 
 const fixtureTimestamp = '2026-01-15T10:00:00.000Z';
@@ -145,27 +172,48 @@ export function createFreshStore(): RepositoryStore {
       { id: 'user-operations-01', role: 'operations', displayName: 'Operations Demo' },
     ],
     sessions: [],
+    payments: [],
   };
 }
 
 export type MockRepository = {
   getStore: () => RepositoryStore;
+  getNow: () => string;
+  advanceTime: (milliseconds: number) => string;
   reset: () => RepositoryStore;
 };
 
 export function createRepository(): MockRepository {
   let store = createFreshStore();
+  let currentTime = Date.parse(fixtureTimestamp);
 
   return {
     getStore: () => store,
+    getNow: () => new Date(currentTime).toISOString(),
+    advanceTime: (milliseconds) => {
+      if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) {
+        throw new RangeError('Clock advancement must be a non-negative safe integer');
+      }
+      const nextTime = currentTime + milliseconds;
+      if (!Number.isSafeInteger(nextTime) || nextTime > 8_640_000_000_000_000) {
+        throw new RangeError('Clock advancement exceeds the supported range');
+      }
+      currentTime = nextTime;
+      return new Date(currentTime).toISOString();
+    },
     reset: () => {
       store = createFreshStore();
+      currentTime = Date.parse(fixtureTimestamp);
       return store;
     },
   };
 }
 
 const defaultRepository = createRepository();
+
+export function getRepository(): MockRepository {
+  return defaultRepository;
+}
 
 export function getStore(): RepositoryStore {
   return defaultRepository.getStore();

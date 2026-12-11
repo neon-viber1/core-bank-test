@@ -15,17 +15,27 @@ From this folder, run:
 node --experimental-strip-types --test src/mocks/repository/index.test.ts
 ```
 
+Run the payment lifecycle and repository tests together with:
+
+```sh
+node --experimental-strip-types --test src/mocks/repository/index.test.ts src/mocks/payments/index.test.ts
+```
+
 ## Typecheck
 
 With TypeScript available, typecheck the repository implementation from this folder:
 
 ```sh
-tsc --noEmit --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/repository/index.ts
+tsc --noEmit --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/repository/index.ts src/mocks/payments/index.ts src/features/payments/history.ts
 ```
 
 ## Use and reset the repository
 
-`src/mocks/repository/index.ts` exports `getStore()` and `resetStore()` for the default in-memory repository, plus `createRepository()` for independent instances and `createFreshStore()` for a new fixture graph. Each reset replaces all nested fixture state and clears sessions. Callers must reacquire the store after reset.
+`src/mocks/repository/index.ts` exports `getStore()` and `resetStore()` for the default in-memory repository, plus `getRepository()`, `createRepository()` for independent instances, and `createFreshStore()` for a new fixture graph. A repository provides a deterministic UTC clock beginning at `2026-01-15T10:00:00.000Z`; `advanceTime(milliseconds)` moves it forward, and reset restores the fixture, clock, and empty session/payment collections. Callers must reacquire the store after reset.
+
+`src/mocks/payments/index.ts` exports `createPaymentService(repository?)` for simulated submissions, due processing, settlement, cancellation, reversal, and owner-authorized payment history. Omitting the repository uses the default resettable mock. Immediate submissions reserve available funds in pending status; future payments reserve when they become due. Settlement and reversal use append-only, balanced ledger entries. Payment references and transition history are synthetic and reset with the repository.
+
+`src/features/payments/history.ts` exports `mountPaymentHistory(root, options)` as a framework-independent payment history view. It renders each status as text with ordered timestamps and exposes cancellation with a native keyboard-operable button only while scheduled or pending. Supply owner-authorized service methods through the options callbacks.
 
 ```ts
 import { getStore, resetStore } from './src/mocks/repository/index.ts';
