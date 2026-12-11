@@ -201,7 +201,8 @@ export function createRepository(
   options: { openingBalances?: Record<string, number> } = {},
 ): MockRepository {
   const openingBalances = { ...options.openingBalances };
-  const createInitialStore = (): RepositoryStore => {
+  let resetGeneration = 0n;
+  const createInitialStore = (generation = 0n): RepositoryStore => {
     const initialStore = createFreshStore();
     const initialLedgerEntries = initialStore.ledgerEntries.map((entry) => ({
       ...entry,
@@ -224,6 +225,12 @@ export function createRepository(
         if (entry.postingGroupId === openingPostingGroupId) {
           entry.amount.minor = entry.accountId === accountId ? minor : -minor;
         }
+      }
+    }
+    if (generation > 0n) {
+      for (const entry of initialLedgerEntries) {
+        entry.id = `${entry.id}-reset-${generation}`;
+        entry.postingGroupId = `${entry.postingGroupId}-reset-${generation}`;
       }
     }
     initialStore.ledgerEntries = freezeEntries(initialLedgerEntries);
@@ -421,7 +428,8 @@ export function createRepository(
     getReservations: () => reservations.map(cloneReservation),
     reverse,
     reset: () => {
-      store = createInitialStore();
+      resetGeneration += 1n;
+      store = createInitialStore(resetGeneration);
       ledgerEntries = freezeEntries(store.ledgerEntries);
       setLedgerEntries = attachLedgerHistory(store, ledgerEntries);
       reservations = [];
@@ -488,19 +496,47 @@ function clonePosting(posting: LedgerPosting): LedgerPosting {
 }
 
 function cloneStoreForRead(store: RepositoryStore): RepositoryStore {
-  const snapshot = {
-    ...store,
-    accounts: store.accounts.map((account) => ({
-      ...account,
-      currentBalance: { ...account.currentBalance },
-      availableBalance: { ...account.availableBalance },
-    })),
-  };
-  Object.defineProperty(snapshot, 'sessions', {
-    enumerable: true,
-    get: () => store.sessions,
-    set: (sessions: DemoSession[]) => {
-      store.sessions = sessions;
+  const snapshot = {} as RepositoryStore;
+  Object.defineProperties(snapshot, {
+    customers: {
+      enumerable: true,
+      get: () => store.customers,
+      set: (customers: Customer[]) => {
+        store.customers = customers;
+      },
+    },
+    accounts: {
+      enumerable: true,
+      get: () => store.accounts.map((account) => ({
+        ...account,
+        currentBalance: { ...account.currentBalance },
+        availableBalance: { ...account.availableBalance },
+      })),
+    },
+    ledgerEntries: {
+      enumerable: true,
+      get: () => store.ledgerEntries,
+    },
+    beneficiaries: {
+      enumerable: true,
+      get: () => store.beneficiaries,
+      set: (beneficiaries: Beneficiary[]) => {
+        store.beneficiaries = beneficiaries;
+      },
+    },
+    operationsUsers: {
+      enumerable: true,
+      get: () => store.operationsUsers,
+      set: (operationsUsers: OperationsUser[]) => {
+        store.operationsUsers = operationsUsers;
+      },
+    },
+    sessions: {
+      enumerable: true,
+      get: () => store.sessions,
+      set: (sessions: DemoSession[]) => {
+        store.sessions = sessions;
+      },
     },
   });
   return snapshot;

@@ -41,8 +41,8 @@ const freshStore = getStore();
 ```
 
 Account balances returned by `getStore()` are detached snapshots; ledger methods are the
-only way to change balances in a repository instance. Replacing `sessions` on a store view
-updates that repository's sessions, so sign-out clears the shared mock state. Posting legs
+only way to change balances in a repository instance. Replacing customers, beneficiaries,
+operations users or sessions on a store view updates the backing repository. Posting legs
 use EUR safe-integer minor units and must sum to zero. Reservations reduce available balance
 without changing current balance; a posting can consume a matching reservation. Reversals
 append opposite legs linked with `reversalOfPostingGroupId`. Failed operations leave
@@ -51,7 +51,9 @@ arrays are immutable; methods return defensive record snapshots. `reset()` and `
 deterministic synthetic fixture and clear reservations.
 
 Generated posting and reservation IDs are not reused after reset, so stale operation
-references cannot target new records. Reset still restores the same synthetic fixture.
+references cannot target new records. Seeded opening-entry IDs also rotate on reset to
+prevent stale reversal requests from matching restored opening postings. The fixture data
+and opening balances remain the same.
 
 This repository is a fixture store, not an authorization boundary. Callers must authorize
 the session and account owner and enforce payment workflow rules before invoking ledger

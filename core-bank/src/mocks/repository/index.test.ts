@@ -108,6 +108,33 @@ test('account snapshots cannot alter balances trusted by ledger postings', () =>
   ]), [[10_000, 10_000], [2_000, 2_000]]);
 });
 
+test('store views forward mutable collection replacements without exposing account state', () => {
+  const repository = createRepository();
+  const view = repository.getStore();
+  const customers = [{ id: 'customer-synthetic-03', name: 'Synthetic Customer' }];
+  const beneficiaries = [{
+    id: 'beneficiary-synthetic-03',
+    customerId: customers[0]!.id,
+    name: 'Synthetic Payee',
+    maskedAccountNumber: '•••• 1234',
+  }];
+  const operationsUsers = [{
+    id: 'user-operations-02',
+    role: 'operations' as const,
+    displayName: 'Operations Test',
+  }];
+
+  view.customers = customers;
+  view.beneficiaries = beneficiaries;
+  view.operationsUsers = operationsUsers;
+
+  assert.strictEqual(repository.getStore().customers, customers);
+  assert.strictEqual(repository.getStore().beneficiaries, beneficiaries);
+  assert.strictEqual(repository.getStore().operationsUsers, operationsUsers);
+  assert.equal(Reflect.set(view, 'accounts', []), false);
+  assert.equal(repository.getStore().accounts.length, 3);
+});
+
 test('reset replaces nested data, discards sessions and restores the original fixture', () => {
   const repository = createRepository();
   const baseline = createFreshStore();
@@ -129,11 +156,11 @@ test('reset replaces nested data, discards sessions and restores the original fi
   }];
 
   const reset = repository.reset();
-  assert.deepEqual(reset, baseline);
+  assertFixtureRestored(reset, baseline);
   assert.notStrictEqual(reset, mutated);
   assert.notStrictEqual(reset.accounts[0], mutated.accounts[0]);
   assert.equal(reset.sessions.length, 0);
-  assert.deepEqual(repository.reset(), baseline);
+  assertFixtureRestored(repository.reset(), baseline);
 
   const firstSingletonReset = resetStore();
   firstSingletonReset.sessions.push({
@@ -141,7 +168,7 @@ test('reset replaces nested data, discards sessions and restores the original fi
     role: 'customer',
     expiresAt: '2026-01-15T11:00:00.000Z',
   });
-  assert.deepEqual(resetStore(), baseline);
+  assertFixtureRestored(resetStore(), baseline);
 });
 
 test('replacing shared sessions signs out and reset does not reuse posting IDs', () => {
@@ -231,6 +258,31 @@ test('reverses seeded opening postings with their clearing leg and caches retrie
   assert.equal(repository.getStore().ledgerEntries.filter(
     ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === originalGroup,
   ).length, 2);
+});
+
+test('rejects a stale seeded reversal after reset while allowing the restored posting', () => {
+  const repository = createSmallLedger();
+  const originalGroup = 'posting-opening-checking-01';
+  repository.reverse(originalGroup);
+  assert.equal(ledgerAccounts(repository)[0]!.currentBalance.minor, 0);
+
+  const reset = repository.reset();
+  const restoredGroup = reset.ledgerEntries.find(
+    ({ accountId }) => accountId === 'acct-checking-01',
+  )!.postingGroupId;
+  assert.notEqual(restoredGroup, originalGroup);
+  assert.equal(ledgerAccounts(repository)[0]!.currentBalance.minor, 10_000);
+  assert.throws(() => repository.reverse(originalGroup), { code: 'unknown_posting_group' });
+  assert.equal(ledgerAccounts(repository)[0]!.currentBalance.minor, 10_000);
+  assert.equal(repository.getStore().ledgerEntries.some(
+    ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === originalGroup,
+  ), false);
+
+  const restoredReversal = repository.reverse(restoredGroup);
+  assert.equal(restoredReversal.entries.every(
+    ({ reversalOfPostingGroupId }) => reversalOfPostingGroupId === restoredGroup,
+  ), true);
+  assert.equal(ledgerAccounts(repository)[0]!.currentBalance.minor, 0);
 });
 
 test('shared repository exports post and manage reservations on the default store', () => {
@@ -415,6 +467,31 @@ function euro(minor: number): Money {
 
 function assertPostingIsBalanced(posting: { entries: { amount: Money }[] }): void {
   assert.equal(posting.entries.reduce((sum, { amount }) => sum + BigInt(amount.minor), 0n), 0n);
+}
+
+function assertFixtureRestored(actual: ReturnType<ReturnType<typeof createRepository>['getStore']>, baseline: ReturnType<typeof createFreshStore>): void {
+  assert.deepEqual(actual.customers, baseline.customers);
+  assert.deepEqual(actual.accounts, baseline.accounts);
+  assert.deepEqual(actual.beneficiaries, baseline.beneficiaries);
+  assert.deepEqual(actual.operationsUsers, baseline.operationsUsers);
+  assert.deepEqual(actual.sessions, baseline.sessions);
+  assert.deepEqual(
+    actual.ledgerEntries.map(({ accountId, amount, status, description, createdAt }) => [
+      accountId,
+      amount,
+      status,
+      description,
+      createdAt,
+    ]),
+    baseline.ledgerEntries.map(({ accountId, amount, status, description, createdAt }) => [
+      accountId,
+      amount,
+      status,
+      description,
+      createdAt,
+    ]),
+  );
+  assert.notEqual(actual.ledgerEntries[0]!.id, baseline.ledgerEntries[0]!.id);
 }
 
 function ledgerState(repository: ReturnType<typeof createRepository>) {
