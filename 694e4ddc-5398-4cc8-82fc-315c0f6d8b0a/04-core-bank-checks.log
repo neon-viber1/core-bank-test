@@ -1,0 +1,119 @@
+Node.js v22.24.0
+pnpm 10.9.0
+
+> core-bank-audit-harness@ test /workspace/core-bank/src/features/audit/harness
+> node --experimental-strip-types --test ../index.test.ts ../../../mocks/audit/index.test.ts ../../../mocks/repository/index.test.ts
+
+TAP version 13
+# Subtest: allows only the registered active operations session and returns copied allowlisted records
+ok 1 - allows only the registered active operations session and returns copied allowlisted records
+  ---
+  duration_ms: 6.072777
+  type: 'test'
+  ...
+# Subtest: denies missing, expired, customer, cloned, and store-injected operations sessions
+ok 2 - denies missing, expired, customer, cloned, and store-injected operations sessions
+  ---
+  duration_ms: 1.749235
+  type: 'test'
+  ...
+# Subtest: expires registered sessions at the boundary even if their store entry remains
+ok 3 - expires registered sessions at the boundary even if their store entry remains
+  ---
+  duration_ms: 1.165538
+  type: 'test'
+  ...
+# Subtest: removes mock codes, sensitive fields, payloads, and uncontrolled correlation identifiers
+ok 4 - removes mock codes, sensitive fields, payloads, and uncontrolled correlation identifiers
+  ---
+  duration_ms: 1.337286
+  type: 'test'
+  ...
+# Subtest: reset clears authorized sessions and preserves the same private synthetic audit fixtures
+ok 5 - reset clears authorized sessions and preserves the same private synthetic audit fixtures
+  ---
+  duration_ms: 5.256148
+  type: 'test'
+  ...
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 6 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 11.432387
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 7 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 5.480918
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 8 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 3.064511
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 9 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 2.590337
+  type: 'test'
+  ...
+# Subtest: filters actor, action, result, timestamp, and correlation ID case-insensitively
+ok 10 - filters actor, action, result, timestamp, and correlation ID case-insensitively
+  ---
+  duration_ms: 4.445641
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 623.002988
+
+> core-bank-audit-harness@ typecheck /workspace/core-bank/src/features/audit/harness
+> tsc --noEmit
+
+
+> core-bank-audit-harness@ lint /workspace/core-bank/src/features/audit/harness
+> cd ../../../.. && ./src/features/audit/harness/node_modules/.bin/eslint --max-warnings=0 --config src/features/audit/harness/eslint.config.js src/features/audit/*.ts src/features/audit/harness/*.ts src/features/audit/harness/e2e/*.ts src/mocks/audit/*.ts src/mocks/repository/*.ts
+
+
+> core-bank-audit-harness@ build /workspace/core-bank/src/features/audit/harness
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 9 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                 0.51 kB │ gzip: 0.32 kB
+dist/assets/index-VNZkZXgy.css  2.77 kB │ gzip: 1.15 kB
+dist/assets/index-Bf4piWP_.js   8.93 kB │ gzip: 3.47 kB
+✓ built in 288ms
+
+> core-bank-audit-harness@ test:e2e /workspace/core-bank/src/features/audit/harness
+> playwright test
+
+[WebServer] (node:1829) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1841) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 5 tests using 1 worker
+
+(node:1866) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › e2e/audit.spec.ts:3:1 › operations can filter every displayed field, use the view by keyboard, and see mobile cards (1.8s)
+  ✓  2 [chromium] › e2e/audit.spec.ts:52:1 › shows accessible loading, empty, generic error, and access-denied states (918ms)
+  ✓  3 [chromium] › e2e/audit.spec.ts:69:1 › does not reveal codes in correlation IDs, audit content, console output, or errors (344ms)
+  ✓  4 [chromium] › e2e/audit.spec.ts:87:1 › clears cached records after session expiry or reset (3.3s)
+  ✓  5 [chromium] › e2e/audit.spec.ts:99:1 › does not render a pending response after the view is disposed (353ms)
+
+  5 passed (10.3s)
+
+Chromium install: passed (`pnpm exec playwright install chromium` exited 0).
