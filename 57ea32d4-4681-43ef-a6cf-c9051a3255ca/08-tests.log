@@ -1,0 +1,130 @@
+TAP version 13
+# Subtest: immediate payments begin pending and idempotent retries reserve funds once
+ok 1 - immediate payments begin pending and idempotent retries reserve funds once
+  ---
+  duration_ms: 7.427062
+  type: 'test'
+  ...
+# Subtest: a different payload under the same customer idempotency key conflicts atomically
+ok 2 - a different payload under the same customer idempotency key conflicts atomically
+  ---
+  duration_ms: 7.980779
+  type: 'test'
+  ...
+# Subtest: a repeated already-due scheduled request remains idempotent
+ok 3 - a repeated already-due scheduled request remains idempotent
+  ---
+  duration_ms: 1.769122
+  type: 'test'
+  ...
+# Subtest: scheduled timestamps without an explicit timezone are rejected without mutation
+ok 4 - scheduled timestamps without an explicit timezone are rejected without mutation
+  ---
+  duration_ms: 1.230777
+  type: 'test'
+  ...
+# Subtest: scheduled payment remains scheduled before due and becomes pending at the exact due instant
+ok 5 - scheduled payment remains scheduled before due and becomes pending at the exact due instant
+  ---
+  duration_ms: 1.387707
+  type: 'test'
+  ...
+# Subtest: processing just after the due instant also makes a scheduled payment pending
+ok 6 - processing just after the due instant also makes a scheduled payment pending
+  ---
+  duration_ms: 0.581167
+  type: 'test'
+  ...
+# Subtest: a scheduled payment submitted at or after its due instant starts pending
+ok 7 - a scheduled payment submitted at or after its due instant starts pending
+  ---
+  duration_ms: 1.11443
+  type: 'test'
+  ...
+# Subtest: posting appends balanced ledger entries and reversal appends compensating entries
+ok 8 - posting appends balanced ledger entries and reversal appends compensating entries
+  ---
+  duration_ms: 3.811497
+  type: 'test'
+  ...
+# Subtest: failure releases a pending reservation and repeated settlement cannot append effects
+ok 9 - failure releases a pending reservation and repeated settlement cannot append effects
+  ---
+  duration_ms: 1.604451
+  type: 'test'
+  ...
+# Subtest: cancellation releases pending funds and cannot cancel after posting
+ok 10 - cancellation releases pending funds and cannot cancel after posting
+  ---
+  duration_ms: 2.368254
+  type: 'test'
+  ...
+# Subtest: scheduled payment fails at due time when funds are no longer available
+ok 11 - scheduled payment fails at due time when funds are no longer available
+  ---
+  duration_ms: 0.735858
+  type: 'test'
+  ...
+# Subtest: insufficient immediate funds and insufficient posting leave balances and ledger atomic
+ok 12 - insufficient immediate funds and insufficient posting leave balances and ledger atomic
+  ---
+  duration_ms: 0.872085
+  type: 'test'
+  ...
+# Subtest: owner-only reads and mutations reject other, expired and reset-cleared sessions
+ok 13 - owner-only reads and mutations reject other, expired and reset-cleared sessions
+  ---
+  duration_ms: 4.500779
+  type: 'test'
+  ...
+# Subtest: reset restores clock, fixture, sessions and stable ordered transition timestamps
+ok 14 - reset restores clock, fixture, sessions and stable ordered transition timestamps
+  ---
+  duration_ms: 0.944317
+  type: 'test'
+  ...
+# Subtest: clock rejects backwards, fractional and unsafe advances without changing time
+ok 15 - clock rejects backwards, fractional and unsafe advances without changing time
+  ---
+  duration_ms: 0.464283
+  type: 'test'
+  ...
+# Subtest: default service shares the resettable default repository clock and fixtures
+ok 16 - default service shares the resettable default repository clock and fixtures
+  ---
+  duration_ms: 0.522559
+  type: 'test'
+  ...
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 17 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 2.736706
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 18 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 1.856008
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 19 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 1.222061
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 20 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 1.734762
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 652.056522
