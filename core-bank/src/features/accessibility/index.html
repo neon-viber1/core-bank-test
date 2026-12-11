@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f7fb" />
+    <title>Core Bank | Sign in</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./accessible-journey.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <div class="app-frame">
+      <header class="site-header">
+        <a class="brand" href="#sign-in" aria-label="Core Bank home">
+          <span class="brand-mark" aria-hidden="true">CB</span>
+          <span>Core Bank</span>
+        </a>
+        <span class="simulation-label">Simulation</span>
+        <button
+          class="menu-toggle"
+          id="menu-toggle"
+          type="button"
+          aria-controls="primary-navigation"
+          aria-expanded="false"
+          aria-label="Open navigation"
+          hidden
+        >
+          <span class="menu-icon" aria-hidden="true"></span>
+        </button>
+        <nav class="primary-navigation" id="primary-navigation" aria-label="Main navigation" hidden>
+          <a href="#accounts" data-page="accounts" aria-current="page">Overview</a>
+          <a href="#transfer" data-page="transfer">Transfer</a>
+        </nav>
+      </header>
+
+      <main id="main-content" tabindex="-1">
+        <div class="status-message" id="status-message" role="status" aria-live="polite" aria-atomic="true"></div>
+        <section class="sign-in-panel panel" id="sign-in-panel" aria-labelledby="sign-in-title">
+          <p class="eyebrow">A secure demo experience</p>
+          <h1 id="sign-in-title">Welcome back</h1>
+          <p class="intro">Sign in to explore your simulated account and transfer flow.</p>
+
+          <div class="demo-account" aria-label="Demo sign-in details">
+            <span class="demo-avatar" aria-hidden="true">RP</span>
+            <span><strong>Ray Penber</strong><small>Demo customer account</small></span>
+          </div>
+
+          <form id="sign-in-form" novalidate>
+            <label for="one-time-code">One-time code</label>
+            <input
+              id="one-time-code"
+              name="oneTimeCode"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              aria-describedby="code-hint"
+              required
+            />
+            <p class="field-hint" id="code-hint">Use the simulated demo code <strong>246810</strong>.</p>
+            <p class="field-error" id="code-error" role="alert" hidden></p>
+            <button class="button button-primary full-width" id="sign-in-submit" type="submit">Sign in</button>
+          </form>
+        </section>
+
+        <section class="account-panel" id="account-panel" aria-labelledby="accounts-title" hidden>
+          <div class="account-overview" id="account-overview">
+            <div class="page-heading">
+              <p class="eyebrow">Good morning, Ray</p>
+              <h1 id="accounts-title" tabindex="-1">Your accounts</h1>
+              <p class="intro">Your balances are simulated for this demo.</p>
+            </div>
+
+            <div class="account-card panel">
+              <div class="account-card-heading">
+                <div>
+                  <p class="eyebrow">Everyday account</p>
+                  <h2>Checking</h2>
+                </div>
+                <span class="account-icon" aria-hidden="true">€</span>
+              </div>
+              <p class="account-number">•••• 0042</p>
+              <p class="balance-label">Available balance</p>
+              <p class="balance">€2,500.00</p>
+              <a class="button button-primary" href="#transfer" data-page="transfer">Make a transfer</a>
+            </div>
+          </div>
+
+          <section class="transfer-panel" id="transfer-panel" aria-labelledby="transfer-title" hidden>
+            <div class="page-heading">
+              <p class="eyebrow">Payments</p>
+              <h2 id="transfer-title" tabindex="-1">New transfer</h2>
+              <p class="intro">Review all details before confirming. This is a simulated payment.</p>
+            </div>
+
+            <form id="transfer-form" class="panel transfer-form" novalidate>
+              <div class="form-field">
+                <label for="transfer-amount">Amount in euros</label>
+                <div class="amount-input-wrap">
+                  <span aria-hidden="true">€</span>
+                  <input
+                    id="transfer-amount"
+                    name="amount"
+                    type="number"
+                    min="0.01"
+                    max="2500"
+                    step="0.01"
+                    inputmode="decimal"
+                    aria-describedby="amount-hint"
+                    required
+                  />
+                </div>
+                <p class="field-hint" id="amount-hint">Up to €2,500.00 available.</p>
+                <p class="field-error" id="amount-error" role="alert" hidden></p>
+              </div>
+
+              <div class="form-field">
+                <label for="beneficiary">Beneficiary</label>
+                <select id="beneficiary" name="beneficiary" required>
+                  <option value="ari">Ari Kato · •••• 3321</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="source-account">From account</label>
+                <select id="source-account" name="sourceAccount" disabled aria-describedby="source-hint">
+                  <option value="checking">Checking · •••• 0042</option>
+                </select>
+                <p class="field-hint" id="source-hint">Available balance: €2,500.00</p>
+              </div>
+
+              <button class="button button-primary" type="submit">Continue to review</button>
+            </form>
+
+            <section class="review-panel panel" id="review-panel" aria-labelledby="review-title" hidden>
+              <p class="eyebrow">Step 2 of 3 · Review</p>
+              <h3 id="review-title" tabindex="-1">Review your transfer</h3>
+              <p class="intro">Check the details carefully before confirming.</p>
+              <dl class="transfer-details">
+                <div><dt>From</dt><dd id="review-source"></dd></div>
+                <div><dt>Beneficiary</dt><dd id="review-beneficiary"></dd></div>
+                <div><dt>Amount</dt><dd id="review-amount"></dd></div>
+                <div><dt>Fee</dt><dd id="review-fee">€0.50</dd></div>
+                <div><dt>Delivery estimate</dt><dd id="review-delivery">Today · simulated instantly</dd></div>
+                <div><dt>Reference</dt><dd id="review-reference">CB-TRF-0001</dd></div>
+              </dl>
+              <p class="review-note">This transfer will only update simulated demo data.</p>
+              <div class="button-row">
+                <button class="button button-primary" id="confirm-transfer" type="button">Confirm transfer</button>
+                <button class="button button-secondary" id="simulate-failure" type="button">Simulate connection issue</button>
+                <button class="button button-secondary" id="retry-transfer" type="button" hidden>Try again</button>
+              </div>
+            </section>
+
+            <section class="receipt-panel panel" id="receipt-panel" aria-labelledby="receipt-title" hidden>
+              <p class="eyebrow">Step 3 of 3 · Complete</p>
+              <div class="receipt-icon" aria-hidden="true">✓</div>
+              <h3 id="receipt-title" tabindex="-1">Transfer complete</h3>
+              <p class="intro">Your simulated transfer has been recorded successfully.</p>
+              <dl class="transfer-details">
+                <div><dt>To</dt><dd id="receipt-beneficiary"></dd></div>
+                <div><dt>Amount</dt><dd id="receipt-amount"></dd></div>
+                <div><dt>Reference</dt><dd>CB-TRF-0001</dd></div>
+              </dl>
+              <button class="button button-secondary" id="new-transfer" type="button">Start another transfer</button>
+            </section>
+          </section>
+        </section>
+      </main>
+      <footer class="site-footer">Core Bank demo · All accounts and payments are simulated</footer>
+    </div>
+  </body>
+</html>
