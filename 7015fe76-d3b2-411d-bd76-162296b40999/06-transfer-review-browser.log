@@ -1,0 +1,5 @@
+Browser verification result
+Command: `node /state/artifacts/transfer-browser-check.mjs`
+Runtime: Chromium 156.0.8078.149, headless; Vite 8.4.2 serves the feature page.
+Result: PASS. Desktop 1440x1000 and mobile 390x844; keyboard validation focus, text errors/status, retry behavior, receipt heading focus, second synthetic customer, mobile single-column/no overflow, and no browser errors.
+Captured: transfer review and pending receipt at desktop and mobile widths in `transfer-review-desktop-review2.png` (1440x1000), `transfer-receipt-desktop-review2.png` (1440x1104), `transfer-review-mobile-review2.png` (390x919), and `transfer-receipt-mobile-review2.png` (390x1094). Node verified the PNG signatures and dimensions after the optional `file` utility was unavailable.
