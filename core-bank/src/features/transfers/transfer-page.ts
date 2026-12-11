@@ -2,6 +2,8 @@ import { createIdempotencyKeyManager, createMockTransferAdapter, TransferError, 
 import { getStore, type DemoSession, type RepositoryStore } from '../../mocks/repository/index.ts';
 import { createTransferPayload, formatEuro, validateTransfer, type TransferValues } from './transfer.ts';
 
+const contentOwners = new WeakMap<HTMLElement, symbol>();
+
 export type MountTransferJourneyOptions = {
   session: DemoSession;
   store?: RepositoryStore;
@@ -11,6 +13,30 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
   const content = container.querySelector<HTMLElement>('#journey-content');
   const progressItems = [...container.querySelectorAll<HTMLElement>('.steps li')];
   if (!content || progressItems.length !== 3) throw new Error('The transfer journey container is incomplete.');
+
+  const owner = Symbol('transfer-journey');
+  let mounted = true;
+  contentOwners.set(content, owner);
+  const isCurrentMount = () => mounted && contentOwners.get(content) === owner;
+  const unmount = () => {
+    mounted = false;
+    if (contentOwners.get(content) !== owner) return;
+    contentOwners.delete(content);
+    content.replaceChildren();
+    progressItems.forEach((item) => {
+      item.classList.remove('active');
+      item.removeAttribute('aria-current');
+    });
+  };
+
+  const adapter = createMockTransferAdapter({ store });
+  try {
+    adapter.authorizeSession(session);
+  } catch {
+    setStep(0);
+    content.innerHTML = '<section class="card"><h2>Transfer unavailable</h2><p class="alert" role="alert">Sign in with an active customer demo session to view transfer details.</p></section>';
+    return unmount;
+  }
 
   const customerId = session.customerId;
   const accounts = store.accounts
@@ -22,7 +48,6 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
   const beneficiaries = store.beneficiaries
     .filter((beneficiary) => beneficiary.customerId === customerId)
     .map((beneficiary) => ({ ...beneficiary, name: `${beneficiary.name} · ${beneficiary.maskedAccountNumber}` }));
-  const adapter = createMockTransferAdapter({ store });
   const keys = createIdempotencyKeyManager();
   const values: TransferValues = { sourceAccountId: '', beneficiaryId: '', amount: '', reference: '' };
   let activePayload: TransferPayload | undefined;
@@ -36,9 +61,10 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
 
   renderForm();
 
-  return () => content.replaceChildren();
+  return unmount;
 
   function renderForm(errors: Partial<Record<keyof TransferValues, string>> = {}): void {
+    if (!isCurrentMount()) return;
     setStep(0);
     content!.innerHTML = `
       <form class="card" id="transfer-form" novalidate>
@@ -50,7 +76,7 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
             <option value="">Select an account</option>
             ${accounts.map((account) => {
               const availableBalance = store.accounts.find((item) => item.id === account.id)!.availableBalance;
-              return `<option value="${account.id}" ${selected(values.sourceAccountId, account.id)}>${account.name} · ${formatEuro(availableBalance)} available</option>`;
+              return `<option value="${escapeHtml(account.id)}" ${selected(values.sourceAccountId, account.id)}>${escapeHtml(account.name)} · ${formatEuro(availableBalance)} available</option>`;
             }).join('')}
           </select>${errorText('sourceAccountId', errors)}
         </div>
@@ -58,7 +84,7 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
           <label for="beneficiaryId">To beneficiary</label>
           <select id="beneficiaryId" name="beneficiaryId" ${invalid(errors.beneficiaryId)} ${describedBy('beneficiaryId', errors)}>
             <option value="">Select a beneficiary</option>
-            ${beneficiaries.map((beneficiary) => `<option value="${beneficiary.id}" ${selected(values.beneficiaryId, beneficiary.id)}>${beneficiary.name}</option>`).join('')}
+          ${beneficiaries.map((beneficiary) => `<option value="${escapeHtml(beneficiary.id)}" ${selected(values.beneficiaryId, beneficiary.id)}>${escapeHtml(beneficiary.name)}</option>`).join('')}
           </select>${errorText('beneficiaryId', errors)}
         </div>
         <div class="row">
@@ -108,7 +134,9 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
   }
 
   async function renderReview(error = ''): Promise<void> {
-    quote = await adapter.quote();
+    const nextQuote = await adapter.quote();
+    if (!isCurrentMount()) return;
+    quote = nextQuote;
     setStep(1);
     if (!activePayload) return;
     const payload = activePayload;
@@ -122,12 +150,12 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
         <p class="card-lead">Check the details before confirming.</p>
         ${message}
         <dl class="summary">
-          <div class="summary-row"><dt>From</dt><dd>${source.name}</dd></div>
-          <div class="summary-row"><dt>To</dt><dd>${beneficiary.name}</dd></div>
+          <div class="summary-row"><dt>From</dt><dd>${escapeHtml(source.name)}</dd></div>
+          <div class="summary-row"><dt>To</dt><dd>${escapeHtml(beneficiary.name)}</dd></div>
           <div class="summary-row"><dt>Reference</dt><dd>${escapeHtml(payload.reference || '—')}</dd></div>
           <div class="summary-row summary-total"><dt>Amount</dt><dd>${formatEuro(payload.amount)}</dd></div>
           <div class="summary-row"><dt>Transfer fee</dt><dd>${formatEuro(quote.fee)}</dd></div>
-          <div class="summary-row"><dt>Estimated delivery</dt><dd>${quote.deliveryEstimate}</dd></div>
+          <div class="summary-row"><dt>Estimated delivery</dt><dd>${escapeHtml(quote.deliveryEstimate)}</dd></div>
         </dl>
         <p class="estimate"><span class="icon" aria-hidden="true">ⓘ</span><span>${quote.simulated ? 'Fee and delivery estimate are simulated for this demo. No real payment will be made.' : 'Quote provided by the transfer simulation.'}</span></p>
         <div class="actions">
@@ -140,20 +168,24 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
   }
 
   async function confirmTransfer(event: Event): Promise<void> {
+    if (!isCurrentMount()) return;
     const button = event.currentTarget as HTMLButtonElement;
     button.disabled = true;
     button.textContent = 'Confirming…';
     if (!activeKey || !activePayload) return;
     try {
       const receipt = await adapter.submit({ session, idempotencyKey: activeKey, payload: activePayload, outcome: lastOutcome });
+      if (!isCurrentMount()) return;
       renderReceipt(receipt);
     } catch (error) {
+      if (!isCurrentMount()) return;
       const message = error instanceof TransferError ? error.message : 'Something went wrong. Please try again.';
       void renderReview(message);
     }
   }
 
   function renderReceipt(receipt: Awaited<ReturnType<typeof adapter.submit>>): void {
+    if (!isCurrentMount()) return;
     setStep(2);
     const source = accounts.find(({ id }) => id === receipt.sourceAccountId);
     const beneficiary = beneficiaries.find(({ id }) => id === receipt.beneficiaryId);
@@ -163,15 +195,15 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
         <div class="receipt-mark" aria-hidden="true">✓</div>
         <h2 id="receipt-heading" tabindex="-1">Transfer submitted</h2>
         <p class="card-lead">Your simulated transfer was submitted. Keep this receipt for your records.</p>
-        <div class="receipt-reference"><span>Payment reference</span><strong>${receipt.paymentReference}</strong></div>
+        <div class="receipt-reference"><span>Payment reference</span><strong>${escapeHtml(receipt.paymentReference)}</strong></div>
         <div class="receipt-reference"><span>Status</span><strong>${escapeHtml(receipt.status)}</strong></div>
         <dl class="summary">
-          <div class="summary-row"><dt>From</dt><dd>${source.name}</dd></div>
-          <div class="summary-row"><dt>To</dt><dd>${beneficiary.name}</dd></div>
+          <div class="summary-row"><dt>From</dt><dd>${escapeHtml(source.name)}</dd></div>
+          <div class="summary-row"><dt>To</dt><dd>${escapeHtml(beneficiary.name)}</dd></div>
           <div class="summary-row"><dt>Transfer amount</dt><dd>${formatEuro(receipt.amount)}</dd></div>
           <div class="summary-row"><dt>Reference</dt><dd>${escapeHtml(receipt.reference || '—')}</dd></div>
           <div class="summary-row"><dt>Transfer fee</dt><dd>${formatEuro(quote.fee)}</dd></div>
-          <div class="summary-row"><dt>Estimated delivery</dt><dd>${quote.deliveryEstimate}</dd></div>
+          <div class="summary-row"><dt>Estimated delivery</dt><dd>${escapeHtml(quote.deliveryEstimate)}</dd></div>
         </dl>
         <p class="estimate"><span class="icon" aria-hidden="true">ⓘ</span><span>This is a simulated receipt. No real payment was made.</span></p>
         <div class="actions"><button class="button button-primary" id="new-transfer" type="button">Make another transfer</button></div>
@@ -192,6 +224,7 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
   }
 
   function setStep(index: number): void {
+    if (!isCurrentMount()) return;
     progressItems.forEach((item, itemIndex) => {
       item.classList.toggle('active', itemIndex === index);
       if (itemIndex === index) item.setAttribute('aria-current', 'step');

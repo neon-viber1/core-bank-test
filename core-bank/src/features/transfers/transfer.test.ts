@@ -106,25 +106,59 @@ test('same-key duplicate confirmation returns the original reference without res
   const payload = createTransferPayload(completeValues);
   const request = { session, idempotencyKey: 'repeat-key', payload };
   const first = await adapter.submit(request);
+  first.paymentReference = 'CALLER-EDITED';
+  first.status = 'Changed';
+  first.amount.minor = 999_999;
   const duplicate = await adapter.submit(request);
-  assert.strictEqual(duplicate, first);
+  assert.notStrictEqual(duplicate, first);
   assert.equal(duplicate.paymentReference, 'PAY-000001');
+  assert.equal(duplicate.status, 'Pending');
+  assert.equal(duplicate.amount.minor, 2500);
   assert.equal(store.accounts.find((item) => item.id === payload.sourceAccountId)!.availableBalance.minor, 247_500);
 });
 
-test('changed transfer details cannot reuse a prior confirmation key', async () => {
+test('canonical payload ordering preserves the key and replays the original receipt', async () => {
   let nextKey = 0;
   const keys = createIdempotencyKeyManager(() => `key-${++nextKey}`);
   const original: TransferPayload = createTransferPayload(completeValues);
-  const changed = createTransferPayload({ ...completeValues, amount: '26.00' });
+  const reordered = {
+    reference: original.reference,
+    amount: { currency: 'EUR' as const, minor: 2500 },
+    beneficiaryId: original.beneficiaryId,
+    sourceAccountId: original.sourceAccountId,
+  };
   assert.equal(keys.forTransfer('customer-ray-01', original), 'key-1');
-  assert.equal(keys.forTransfer('customer-ray-01', original), 'key-1');
-  assert.equal(keys.forTransfer('customer-ray-01', changed), 'key-2');
+  assert.equal(keys.forTransfer('customer-ray-01', reordered), 'key-1');
 
   const { store, session } = createSession();
   const adapter = createMockTransferAdapter({ store });
   await adapter.submit({ session, idempotencyKey: 'shared', payload: original });
+  assert.equal((await adapter.submit({ session, idempotencyKey: 'shared', payload: reordered })).paymentReference, 'PAY-000001');
+});
+
+test('changed transfer details cannot reuse a prior confirmation key', async () => {
+  const original: TransferPayload = createTransferPayload(completeValues);
+  const changed = createTransferPayload({ ...completeValues, amount: '26.00' });
+  const { store, session } = createSession();
+  const adapter = createMockTransferAdapter({ store });
+  await adapter.submit({ session, idempotencyKey: 'shared', payload: original });
   await assert.rejects(adapter.submit({ session, idempotencyKey: 'shared', payload: changed }), { code: 'conflict' });
+});
+
+test('registered customer sessions cannot be mutated to another customer', async () => {
+  const { store, session } = createSession();
+  const adapter = createMockTransferAdapter({ store });
+  session.customerId = 'customer-mara-02';
+  await assert.rejects(adapter.submit({
+    session,
+    idempotencyKey: 'mutated-session',
+    payload: {
+      sourceAccountId: 'acct-checking-02',
+      beneficiaryId: 'beneficiary-mara-01',
+      amount: { minor: 2500, currency: 'EUR' },
+      reference: 'Foreign transfer',
+    },
+  }), { code: 'access_denied' });
 });
 
 test('session expiry and access denial take precedence over replay after an ambiguous timeout', async (context) => {

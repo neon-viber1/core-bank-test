@@ -29,10 +29,17 @@ const failureMessages: Partial<Record<TransferOutcome, string>> = {
 
 export function createMockTransferAdapter({ store, timeoutOnce = false }: { store: RepositoryStore; timeoutOnce?: boolean }) {
   const submissions = new Map<string, { payload: TransferPayload; receipt: Receipt }>();
+  const sessionClaims = new WeakMap<DemoSession, Pick<DemoSession, 'customerId' | 'role' | 'expiresAt'>>();
+  for (const session of store.sessions) {
+    sessionClaims.set(session, { customerId: session.customerId, role: session.role, expiresAt: session.expiresAt });
+  }
   let nextReference = 1;
   let shouldTimeout = timeoutOnce;
 
   return {
+    authorizeSession(session: DemoSession) {
+      authorizeSession(store, session, sessionClaims);
+    },
     async quote() {
       return {
         fee: { minor: 0, currency: 'EUR' as const },
@@ -50,7 +57,7 @@ export function createMockTransferAdapter({ store, timeoutOnce = false }: { stor
         throw new TransferError('invalid_request', 'Transfer details are incomplete.');
       }
 
-      authorizeSession(store, session);
+      authorizeSession(store, session, sessionClaims);
       if (outcome === 'session_expired' || outcome === 'access_denied') {
         throw new TransferError(outcome, failureMessages[outcome]!);
       }
@@ -68,10 +75,10 @@ export function createMockTransferAdapter({ store, timeoutOnce = false }: { stor
       const key = `${session.customerId}:${idempotencyKey}`;
       const previous = submissions.get(key);
       if (previous) {
-        if (JSON.stringify(previous.payload) !== JSON.stringify(payload)) {
+        if (stableSerialize(previous.payload) !== stableSerialize(payload)) {
           throw new TransferError('conflict', 'This confirmation key belongs to different transfer details.');
         }
-        return previous.receipt;
+        return structuredClone(previous.receipt);
       }
 
       if (source.availableBalance.currency !== payload.amount.currency || !Number.isSafeInteger(source.availableBalance.minor)
@@ -92,14 +99,14 @@ export function createMockTransferAdapter({ store, timeoutOnce = false }: { stor
         minor: source.availableBalance.minor - payload.amount.minor,
         currency: source.availableBalance.currency,
       };
-      submissions.set(key, { payload: structuredClone(payload), receipt });
+      submissions.set(key, { payload: structuredClone(payload), receipt: structuredClone(receipt) });
 
       if (shouldTimeout || outcome === 'timeout_once') {
         shouldTimeout = false;
         throw new TransferError('timeout', 'The response was delayed. Check the transfer by retrying confirmation.');
       }
 
-      return receipt;
+      return structuredClone(receipt);
     },
   };
 }
@@ -109,7 +116,7 @@ export function createIdempotencyKeyManager(createKey: () => string = defaultKey
 
   return {
     forTransfer(customerId: string, payload: TransferPayload): string {
-      const fingerprint = `${customerId}:${JSON.stringify(payload)}`;
+      const fingerprint = `${customerId}:${stableSerialize(payload)}`;
       if (!keys.has(fingerprint)) keys.set(fingerprint, createKey());
       return keys.get(fingerprint)!;
     },
@@ -119,8 +126,16 @@ export function createIdempotencyKeyManager(createKey: () => string = defaultKey
   };
 }
 
-function authorizeSession(store: RepositoryStore, session: DemoSession): void {
+function authorizeSession(
+  store: RepositoryStore,
+  session: DemoSession,
+  sessionClaims: WeakMap<DemoSession, Pick<DemoSession, 'customerId' | 'role' | 'expiresAt'>>,
+): void {
   if (!session || !store.sessions.includes(session)) {
+    throw new TransferError('access_denied', failureMessages.access_denied!);
+  }
+  const claims = sessionClaims.get(session);
+  if (!claims || session.customerId !== claims.customerId || session.role !== claims.role || session.expiresAt !== claims.expiresAt) {
     throw new TransferError('access_denied', failureMessages.access_denied!);
   }
   if (session.role !== 'customer') {
@@ -129,6 +144,20 @@ function authorizeSession(store: RepositoryStore, session: DemoSession): void {
   if (!Number.isFinite(Date.parse(session.expiresAt)) || Date.parse(session.expiresAt) <= Date.now()) {
     throw new TransferError('session_expired', failureMessages.session_expired!);
   }
+}
+
+function stableSerialize(value: unknown): string {
+  return JSON.stringify(sortObjectKeys(value));
+}
+
+function sortObjectKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortObjectKeys);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value).sort().map((key) => [key, sortObjectKeys((value as Record<string, unknown>)[key])]),
+    );
+  }
+  return value;
 }
 
 function validatePayload(payload: TransferPayload): void {
