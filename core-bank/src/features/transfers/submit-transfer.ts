@@ -1,4 +1,11 @@
-import type { DemoSession, Money, RepositoryStore, Transfer } from '../../mocks/repository/index.ts';
+import type {
+  DemoSession,
+  Money,
+  RepositoryStore,
+  Transfer,
+  TransferSnapshot,
+  TransferSubmissionPayload,
+} from '../../mocks/repository/index.ts';
 import type {
   MockTransferRail,
   TransferRailSubmission,
@@ -13,7 +20,7 @@ export type TransferRequest = {
 };
 
 export type TransferSubmissionResult = {
-  transfer: Transfer;
+  transfer: TransferSnapshot;
   reused: boolean;
 };
 
@@ -62,6 +69,7 @@ export async function submitTransfer(
     typeof session.expiresAt !== 'string' ||
     !Number.isFinite(Date.parse(session.expiresAt)) ||
     Date.parse(session.expiresAt) <= Date.parse(timestamp) ||
+    !Object.isFrozen(session) ||
     !store.sessions.includes(session)
   ) {
     throw new TransferSubmissionError('unauthorized', 'A valid customer session is required.');
@@ -97,18 +105,17 @@ export async function submitTransfer(
       customerId === session.customerId && storedKey === request.idempotencyKey,
   );
   if (idempotencyRecord) {
-    const existing = store.transfers.find(({ id }) => id === idempotencyRecord.transferId);
-    if (!existing) {
-      throw new Error('Transfer idempotency record is inconsistent with the repository.');
-    }
-    if (!samePayload(existing, request)) {
+    if (!samePayload(idempotencyRecord.payload, request)) {
       throw new TransferSubmissionError('conflict', 'This idempotency key was used for a different transfer.');
     }
     const inFlight = pendingOperations.get(store)?.get(key);
     if (inFlight) {
       return inFlight;
     }
-    return { transfer: existing, reused: true };
+    if (!idempotencyRecord.result) {
+      throw new Error('Transfer idempotency record has no completed result.');
+    }
+    return { transfer: idempotencyRecord.result, reused: true };
   }
 
   if (
@@ -145,12 +152,18 @@ export async function submitTransfer(
     minor: account.availableBalance.minor - request.amount.minor,
     currency: 'EUR',
   };
-  store.transfers.push(transfer);
-  store.transferIdempotencyRecords.push({
+  store.transfers.push(createTransferSnapshot(transfer));
+  const payload = Object.freeze({
+    sourceAccountId: request.sourceAccountId,
+    beneficiaryId: request.beneficiaryId,
+    amount: Object.freeze({ minor: request.amount.minor, currency: 'EUR' as const }),
+  });
+  store.transferIdempotencyRecords.push(Object.freeze({
     customerId: session.customerId,
     key: request.idempotencyKey,
     transferId: id,
-  });
+    payload,
+  }));
 
   const submission: TransferRailSubmission = {
     reference,
@@ -158,31 +171,33 @@ export async function submitTransfer(
     beneficiaryId: beneficiary.id,
     amountMinor: request.amount.minor,
   };
-  const operation = Promise.resolve()
-    .then(() => rail.submit(submission))
-    .then((result) => {
-      if (result.outcome === 'success') {
-        postTransfer(store, account.id, transfer, now().toISOString());
-      } else if (result.outcome === 'failure') {
-        releaseReservation(account, transfer, now().toISOString(), result.reason);
-      } else {
-        transfer.statusHistory.push({
-          status: 'pending',
-          createdAt: now().toISOString(),
-          detail: 'The simulated rail timed out; the reserved transfer remains pending.',
-        });
-      }
-      return { transfer, reused: false };
-    })
-    .catch((error: unknown) => {
+  const operation = Promise.resolve().then(async () => {
+    let result;
+    try {
+      result = await rail.submit(submission);
+    } catch (error: unknown) {
       releaseReservation(
         account,
         transfer,
         now().toISOString(),
         error instanceof Error ? error.message : 'The simulated rail failed unexpectedly.',
       );
-      return { transfer, reused: false };
-    });
+      return { transfer: persistTransferResult(store, transfer), reused: false };
+    }
+
+    if (result.outcome === 'success') {
+      postTransfer(store, account.id, transfer, now().toISOString());
+    } else if (result.outcome === 'failure') {
+      releaseReservation(account, transfer, now().toISOString(), result.reason);
+    } else {
+      transfer.statusHistory.push({
+        status: 'pending',
+        createdAt: now().toISOString(),
+        detail: 'The simulated rail timed out; the reserved transfer remains pending.',
+      });
+    }
+    return { transfer: persistTransferResult(store, transfer), reused: false };
+  });
 
   let operations = pendingOperations.get(store);
   if (!operations) {
@@ -190,22 +205,52 @@ export async function submitTransfer(
     pendingOperations.set(store, operations);
   }
   operations.set(key, operation);
-  void operation.finally(() => {
+  const removeOperation = () => {
     if (operations?.get(key) === operation) {
       operations.delete(key);
     }
-  });
+  };
+  void operation.then(removeOperation, removeOperation);
 
   return operation;
 }
 
-function samePayload(transfer: Transfer, request: TransferRequest): boolean {
+function samePayload(payload: TransferSubmissionPayload, request: TransferRequest): boolean {
   return (
-    transfer.sourceAccountId === request.sourceAccountId &&
-    transfer.beneficiaryId === request.beneficiaryId &&
-    transfer.amount.minor === request.amount.minor &&
-    transfer.amount.currency === request.amount.currency
+    payload.sourceAccountId === request.sourceAccountId &&
+    payload.beneficiaryId === request.beneficiaryId &&
+    payload.amount.minor === request.amount.minor &&
+    payload.amount.currency === request.amount.currency
   );
+}
+
+function createTransferSnapshot(transfer: Transfer): TransferSnapshot {
+  return Object.freeze({
+    ...transfer,
+    amount: Object.freeze({ ...transfer.amount }),
+    statusHistory: Object.freeze(
+      transfer.statusHistory.map((transition) => Object.freeze({ ...transition })),
+    ),
+  });
+}
+
+function persistTransferResult(store: RepositoryStore, transfer: Transfer): TransferSnapshot {
+  const snapshot = createTransferSnapshot(transfer);
+  const transferIndex = store.transfers.findIndex(({ id }) => id === transfer.id);
+  const idempotencyIndex = store.transferIdempotencyRecords.findIndex(
+    ({ transferId }) => transferId === transfer.id,
+  );
+  const idempotencyRecord = store.transferIdempotencyRecords[idempotencyIndex];
+  if (transferIndex < 0 || idempotencyIndex < 0 || !idempotencyRecord) {
+    throw new Error('Transfer result cannot be persisted in the repository.');
+  }
+
+  store.transfers[transferIndex] = snapshot;
+  store.transferIdempotencyRecords[idempotencyIndex] = Object.freeze({
+    ...idempotencyRecord,
+    result: snapshot,
+  });
+  return snapshot;
 }
 
 function postTransfer(

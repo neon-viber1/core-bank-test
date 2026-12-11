@@ -48,10 +48,27 @@ export type Transfer = {
   statusHistory: TransferStatusTransition[];
 };
 
+export type TransferSnapshot = Readonly<Omit<Transfer, 'amount' | 'statusHistory'>> & {
+  amount: Readonly<Money>;
+  statusHistory: readonly Readonly<TransferStatusTransition>[];
+};
+
+export type TransferSubmissionPayload = {
+  sourceAccountId: string;
+  beneficiaryId: string;
+  amount: Money;
+};
+
 export type TransferIdempotencyRecord = {
-  customerId: string;
-  key: string;
-  transferId: string;
+  readonly customerId: string;
+  readonly key: string;
+  readonly transferId: string;
+  readonly payload: Readonly<{
+    sourceAccountId: string;
+    beneficiaryId: string;
+    amount: Readonly<Money>;
+  }>;
+  readonly result?: TransferSnapshot;
 };
 
 export type Beneficiary = {
@@ -68,16 +85,16 @@ export type OperationsUser = {
 };
 
 export type DemoSession = {
-  customerId: string;
-  role: 'customer' | 'operations';
-  expiresAt: string;
+  readonly customerId: string;
+  readonly role: 'customer' | 'operations';
+  readonly expiresAt: string;
 };
 
 export type RepositoryStore = {
   customers: Customer[];
   accounts: Account[];
   ledgerEntries: LedgerEntry[];
-  transfers: Transfer[];
+  transfers: TransferSnapshot[];
   transferIdempotencyRecords: TransferIdempotencyRecord[];
   beneficiaries: Beneficiary[];
   operationsUsers: OperationsUser[];
@@ -183,6 +200,12 @@ export type MockRepository = {
   getStore: () => RepositoryStore;
   reset: () => RepositoryStore;
 };
+
+export function registerSession(store: RepositoryStore, session: DemoSession): DemoSession {
+  const registeredSession = Object.freeze({ ...session });
+  store.sessions.push(registeredSession);
+  return registeredSession;
+}
 
 export function createRepository(): MockRepository {
   let store = createFreshStore();

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   createRepository,
   getStore,
+  registerSession,
   resetStore,
   type DemoSession,
   type RepositoryStore,
@@ -26,8 +27,7 @@ function createSession(
   expiresAt = '2026-12-11T13:00:00.000Z',
 ): DemoSession {
   const session: DemoSession = { customerId, role: 'customer', expiresAt };
-  repository.getStore().sessions.push(session);
-  return session;
+  return registerSession(repository.getStore(), session);
 }
 
 function createRequest(session: DemoSession, overrides: Partial<TransferRequest> = {}): TransferRequest {
@@ -70,6 +70,7 @@ test('posts a €25.00 transfer once and reuses its reference for sequential ret
   assert.equal(first.transfer.amount.minor, 2_500);
   assert.equal(first.transfer.amount.currency, 'EUR');
   assert.equal(retry.transfer.reference, first.transfer.reference);
+  assert.strictEqual(retry.transfer, first.transfer);
   assert.equal(retry.reused, true);
   assert.equal(rail.getSubmissionCount(), 1);
   assert.equal(store.accounts[0]!.availableBalance.minor, initialAvailable - 2_500);
@@ -153,9 +154,26 @@ test('keeps timed-out transfer pending with a reservation and never resubmits it
   const rail = createMockTransferRail('timeout');
 
   const result = await submitTransfer(store, rail, createRequest(session), { now: fixedNow });
+
+  assert.throws(() => Object.assign(result.transfer, { status: 'posted' }), TypeError);
+  assert.throws(() => Object.assign(result.transfer.amount, { minor: 2_501 }), TypeError);
+  assert.throws(
+    () => Object.assign(result.transfer.statusHistory[0]!, { detail: 'Changed result' }),
+    TypeError,
+  );
+  await expectTransferError(
+    submitTransfer(
+      store,
+      rail,
+      createRequest(session, { amount: { minor: 2_501, currency: 'EUR' } }),
+      { now: fixedNow },
+    ),
+    'conflict',
+  );
   const retry = await submitTransfer(store, rail, createRequest(session), { now: fixedNow });
 
   assert.equal(result.transfer.status, 'pending');
+  assert.strictEqual(retry.transfer, result.transfer);
   assert.equal(retry.transfer.reference, result.transfer.reference);
   assert.equal(retry.transfer.status, 'pending');
   assert.equal(retry.reused, true);
@@ -233,6 +251,16 @@ test('requires a current stored customer session on every submission', async () 
     submitTransfer(store, rail, createRequest(copy), { now: fixedNow }),
     'unauthorized',
   );
+  const mutableStoredSession: DemoSession = {
+    customerId: 'customer-ray-01',
+    role: 'customer',
+    expiresAt: '2026-12-11T13:00:00.000Z',
+  };
+  store.sessions.push(mutableStoredSession);
+  await expectTransferError(
+    submitTransfer(store, rail, createRequest(mutableStoredSession), { now: fixedNow }),
+    'unauthorized',
+  );
   assert.equal(rail.getSubmissionCount(), 0);
   assert.equal(store.transfers.length, 0);
 });
@@ -243,13 +271,35 @@ test('rechecks session validity before returning an idempotent retry result', as
   const rail = createMockTransferRail('success');
   const request = createRequest(session);
   await submitTransfer(repository.getStore(), rail, request, { now: fixedNow });
-  session.expiresAt = '2026-12-11T11:59:59.000Z';
 
   await expectTransferError(
-    submitTransfer(repository.getStore(), rail, request, { now: fixedNow }),
+    submitTransfer(repository.getStore(), rail, request, {
+      now: () => new Date('2026-12-11T14:00:00.000Z'),
+    }),
     'unauthorized',
   );
   assert.equal(rail.getSubmissionCount(), 1);
+});
+
+test('registered session claims cannot be changed by callers', async () => {
+  const repository = createRepository();
+  const session = createSession(repository);
+  const rail = createMockTransferRail('success');
+  const store = repository.getStore();
+
+  assert.throws(
+    () => Object.assign(session, { customerId: 'customer-mara-02' }),
+    TypeError,
+  );
+  assert.throws(
+    () => Object.assign(session, { expiresAt: '2099-12-11T13:00:00.000Z' }),
+    TypeError,
+  );
+  const result = await submitTransfer(store, rail, createRequest(session), { now: fixedNow });
+
+  assert.equal(result.transfer.customerId, 'customer-ray-01');
+  assert.equal(store.accounts[0]!.availableBalance.minor, 247_500);
+  assert.equal(store.accounts[2]!.availableBalance.minor, 175_500);
 });
 
 test('checks account and beneficiary ownership before reserving funds', async () => {
