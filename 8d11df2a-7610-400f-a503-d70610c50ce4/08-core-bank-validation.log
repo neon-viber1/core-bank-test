@@ -1,0 +1,88 @@
+Node v22.24.0; pnpm 9.14.2
+
+> core-bank-simulation@1.0.0 test /workspace/core-bank
+> vitest run
+
+
+ RUN  v5.1.2 /workspace/core-bank
+
+
+ Test Files  1 passed (1)
+      Tests  20 passed (20)
+   Start at  21:19:32
+   Duration  569ms (import 37%, tests 26%, transform 24%, worker 12%)
+
+TAP version 13
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 1 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 3.102977
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 2 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 1.709172
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 3 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 0.74471
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 4 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 1.066552
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 254.410155
+
+> core-bank-simulation@1.0.0 typecheck /workspace/core-bank
+> tsc --noEmit
+
+
+> core-bank-simulation@1.0.0 lint /workspace/core-bank
+> eslint .
+
+
+> core-bank-simulation@1.0.0 build /workspace/core-bank
+> tsc --noEmit && vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 6 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                  0.47 kB │ gzip: 0.30 kB
+dist/assets/index-CBcXUb4f.css   8.22 kB │ gzip: 2.53 kB
+dist/assets/index-C400EfhQ.js   14.93 kB │ gzip: 4.76 kB
+
+✓ built in 159ms
+
+> core-bank-simulation@1.0.0 e2e /workspace/core-bank
+> playwright test
+
+[WebServer] (node:978) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:991) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 3 tests using 1 worker
+
+(node:1014) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › tests/beneficiaries.spec.ts:3:1 › manages beneficiaries accessibly and prevents inactive payment selection (5.8s)
+  ✓  2 [chromium] › tests/beneficiaries.spec.ts:65:1 › renders a single-column mobile layout with usable controls (1.3s)
+  ✓  3 [chromium] › tests/beneficiaries.spec.ts:83:1 › captures beneficiary list and create form at desktop width (1.2s)
+
+  3 passed (12.9s)
