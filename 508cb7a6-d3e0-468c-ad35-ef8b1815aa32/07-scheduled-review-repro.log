@@ -1,0 +1,18 @@
+Pre-fix public API reproduction (clock: 2026-02-03T12:00:00.000Z; limits: 1,000 minor units per payment and per customer/day)
+
+{
+  "today": {
+    "countedDay": "2026-02-03",
+    "status": "pending"
+  },
+  "future": {
+    "countedDay": "2026-02-04",
+    "pendingStatus": "pending",
+    "postedStatus": "posted"
+  },
+  "past": {
+    "countedDay": "2026-02-02",
+    "status": "scheduled"
+  },
+  "finalCurrentBalance": 249000
+}
