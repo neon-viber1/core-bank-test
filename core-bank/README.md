@@ -1,39 +1,33 @@
-# Core Bank Mock Repository
+# Core Bank Simulation
 
-This folder contains a deterministic, in-memory fixture repository. It does not use external storage or connect to banking services.
+This app is a local, synthetic banking simulation. No real accounts or payment services are used. Its deterministic in-memory repository does not use external storage or connect to banking services.
 
-## Requirements
+## Requirements and run
 
-- Node.js 22.6 or newer, for the built-in test runner and `--experimental-strip-types` support.
-- TypeScript 5.4 or newer to run the optional standalone typecheck with `--module preserve`. No package manifest or shared package configuration is required for the fixture tests.
+- Node.js 22.6 or newer.
+- From this directory, run `pnpm install`, then `pnpm dev`. The beneficiary screen opens at the local Vite address.
 
-## Run the fixture tests
+## Mock behavior
 
-From this folder, run:
+The in-memory mock starts with deterministic sample beneficiaries and a demo customer session. Reloading the app resets the data. Calling `CoreBankMock.reset()` restores the same fixture set and invalidates all current sessions. Customer sessions expire after one hour by default.
 
-```sh
-node --experimental-strip-types --test src/mocks/repository/index.test.ts
-```
+Simulated beneficiary account identifiers must contain 5–34 letters or numbers after spaces are removed. This is input validation only; identifiers are not checked against a bank. Displayed identifiers are masked to their final four characters. Payments to inactive beneficiaries are rejected, and pending payments are rechecked before execution.
 
-## Typecheck
-
-With TypeScript available, typecheck the repository implementation from this folder:
-
-```sh
-tsc --noEmit --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/repository/index.ts
-```
-
-## Use and reset the repository
-
-`src/mocks/repository/index.ts` exports `getStore()` and `resetStore()` for the default in-memory repository, plus `createRepository()` for independent instances and `createFreshStore()` for a new fixture graph. Each reset replaces all nested fixture state and clears sessions. Callers must reacquire the store after reset.
+`src/mocks/repository/index.ts` exports `getStore()` and `resetStore()` for the default in-memory repository, plus `createRepository()` for independent instances and `createFreshStore()` for a new fixture graph. Each reset replaces all nested fixture state and clears sessions; callers must reacquire the store after reset.
 
 ```ts
 import { getStore, resetStore } from './src/mocks/repository/index.ts';
 
 const store = getStore();
-// Use store only in the mock simulation.
 resetStore();
 const freshStore = getStore();
 ```
 
-This repository is a fixture store, not an authorization boundary. Consumers must enforce session ownership and payment invariants before changing or exposing data.
+This repository is a fixture store, not an authorization boundary: consumers must enforce session ownership and payment invariants before changing or exposing data.
+
+## Checks
+
+- `pnpm test` runs focused mock contract tests.
+- `pnpm e2e` runs the browser interaction tests (install Chromium first with `pnpm exec playwright install chromium`).
+- `pnpm typecheck`, `pnpm lint`, and `pnpm build` check the app.
+- The fixture repository tests can also run directly with `node --experimental-strip-types --test src/mocks/repository/index.test.ts`; this requires Node.js 22.6 or newer. A standalone typecheck is `tsc --noEmit --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/repository/index.ts`, using TypeScript 5.4 or newer.
