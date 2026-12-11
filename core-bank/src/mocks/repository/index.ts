@@ -177,8 +177,11 @@ export function createFreshStore(): RepositoryStore {
 }
 
 export type MockRepository = {
+  createSession: (customerId: string, role: DemoSession['role'], expiresAt: string) => DemoSession;
   getStore: () => RepositoryStore;
   getNow: () => string;
+  isActiveSession: (session: DemoSession) => boolean;
+  revokeSession: (session: DemoSession) => void;
   advanceTime: (milliseconds: number) => string;
   reset: () => RepositoryStore;
 };
@@ -186,10 +189,47 @@ export type MockRepository = {
 export function createRepository(): MockRepository {
   let store = createFreshStore();
   let currentTime = Date.parse(fixtureTimestamp);
+  let issuedSessions = new WeakSet<DemoSession>();
+
+  function createSession(
+    customerId: string,
+    role: DemoSession['role'],
+    expiresAt: string,
+  ): DemoSession {
+    const isKnownUser =
+      role === 'customer'
+        ? store.customers.some((customer) => customer.id === customerId)
+        : store.operationsUsers.some((user) => user.id === customerId);
+    const expiry = Date.parse(expiresAt);
+    if (
+      !isKnownUser ||
+      !Number.isFinite(expiry) ||
+      new Date(expiry).toISOString() !== expiresAt ||
+      expiry <= currentTime
+    ) {
+      throw new RangeError('Session identity or expiry is invalid');
+    }
+    const session = Object.freeze({ customerId, role, expiresAt });
+    issuedSessions.add(session);
+    store.sessions.push(session);
+    return session;
+  }
 
   return {
+    createSession,
     getStore: () => store,
     getNow: () => new Date(currentTime).toISOString(),
+    isActiveSession: (session) =>
+      Boolean(
+        session &&
+        issuedSessions.has(session) &&
+        store.sessions.includes(session) &&
+        Date.parse(session.expiresAt) > currentTime,
+      ),
+    revokeSession: (session) => {
+      issuedSessions.delete(session);
+      store.sessions = store.sessions.filter((activeSession) => activeSession !== session);
+    },
     advanceTime: (milliseconds) => {
       if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) {
         throw new RangeError('Clock advancement must be a non-negative safe integer');
@@ -204,6 +244,7 @@ export function createRepository(): MockRepository {
     reset: () => {
       store = createFreshStore();
       currentTime = Date.parse(fixtureTimestamp);
+      issuedSessions = new WeakSet<DemoSession>();
       return store;
     },
   };

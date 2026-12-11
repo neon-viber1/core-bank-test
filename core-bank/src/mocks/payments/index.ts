@@ -40,20 +40,20 @@ const clearingAccountId = 'acct-clearing-eur';
 
 export function createPaymentService(repository: MockRepository = getRepository()) {
   function authorize(session: DemoSession): void {
-    const store = repository.getStore();
-    const now = Date.parse(repository.getNow());
     if (!session || typeof session !== 'object') {
       throw new PaymentError('unauthorized', 'An active customer session is required');
     }
-    const activeSession = store.sessions.some(
-      (candidate) =>
-        candidate.customerId === session.customerId &&
-        candidate.role === session.role &&
-        candidate.expiresAt === session.expiresAt &&
-        Date.parse(candidate.expiresAt) > now,
-    );
-    if (session.role !== 'customer' || !activeSession) {
+    if (session.role !== 'customer' || !repository.isActiveSession(session)) {
       throw new PaymentError('unauthorized', 'An active customer session is required');
+    }
+  }
+
+  function authorizeOperations(session: DemoSession): void {
+    if (!session || typeof session !== 'object') {
+      throw new PaymentError('unauthorized', 'An active operations session is required');
+    }
+    if (session.role !== 'operations' || !repository.isActiveSession(session)) {
+      throw new PaymentError('unauthorized', 'An active operations session is required');
     }
   }
 
@@ -153,13 +153,36 @@ export function createPaymentService(repository: MockRepository = getRepository(
 
   function canonicalScheduledFor(scheduledFor: string | undefined): string | undefined {
     if (scheduledFor === undefined) return undefined;
-    if (
-      typeof scheduledFor !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(
-        scheduledFor,
-      )
-    ) {
+    if (typeof scheduledFor !== 'string') {
       throw new PaymentError('invalid_payment', 'Scheduled time must include an explicit timezone');
+    }
+    const match =
+      /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-](\d{2}):(\d{2}))$/.exec(
+        scheduledFor,
+      );
+    if (!match) {
+      throw new PaymentError('invalid_payment', 'Scheduled time must use ISO format with millisecond precision');
+    }
+    const [, yearText, monthText, dayText, hourText, minuteText, secondText, , zone, offsetHour, offsetMinute] = match;
+    const year = Number(yearText);
+    const month = Number(monthText);
+    const day = Number(dayText);
+    const hour = Number(hourText);
+    const minute = Number(minuteText);
+    const second = Number(secondText);
+    const isLeapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const daysInMonth = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (
+      month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > daysInMonth[month - 1]! ||
+      hour > 23 ||
+      minute > 59 ||
+      second > 59 ||
+      (zone !== 'Z' && (Number(offsetHour) > 23 || Number(offsetMinute) > 59))
+    ) {
+      throw new PaymentError('invalid_payment', 'Scheduled time must be a valid timestamp');
     }
     const timestamp = Date.parse(scheduledFor);
     if (!Number.isFinite(timestamp)) {
@@ -200,19 +223,29 @@ export function createPaymentService(repository: MockRepository = getRepository(
   }
 
   function samePayload(payment: Payment, submission: PaymentSubmission, scheduledFor?: string): boolean {
-    return (
-      payment.sourceAccountId === submission.sourceAccountId &&
-      payment.beneficiaryId === submission.beneficiaryId &&
-      payment.amount.minor === submission.amount.minor &&
-      payment.amount.currency === submission.amount.currency &&
-      payment.scheduledFor === scheduledFor
-    );
+    try {
+      return (
+        payment.sourceAccountId === submission.sourceAccountId &&
+        payment.beneficiaryId === submission.beneficiaryId &&
+        payment.amount.minor === submission.amount?.minor &&
+        payment.amount.currency === submission.amount?.currency &&
+        payment.scheduledFor === canonicalScheduledFor(submission.scheduledFor)
+      );
+    } catch {
+      return false;
+    }
   }
 
   function submit(session: DemoSession, submission: PaymentSubmission): Payment {
     authorize(session);
-    validateSubmission(session, submission);
-    const scheduledFor = canonicalScheduledFor(submission.scheduledFor);
+    if (
+      !submission ||
+      typeof submission !== 'object' ||
+      typeof submission.idempotencyKey !== 'string' ||
+      submission.idempotencyKey.trim().length === 0
+    ) {
+      throw new PaymentError('invalid_payment', 'Payment details are invalid');
+    }
     const store = repository.getStore();
     const prior = store.payments.find(
       (payment) =>
@@ -220,12 +253,14 @@ export function createPaymentService(repository: MockRepository = getRepository(
         payment.idempotencyKey === submission.idempotencyKey,
     );
     if (prior) {
-      if (!samePayload(prior, submission, scheduledFor)) {
+      if (!samePayload(prior, submission)) {
         throw new PaymentError('idempotency_conflict', 'Idempotency key was used for another payment');
       }
       return structuredClone(prior);
     }
 
+    validateSubmission(session, submission);
+    const scheduledFor = canonicalScheduledFor(submission.scheduledFor);
     const account = store.accounts.find((candidate) => candidate.id === submission.sourceAccountId)!;
     const isScheduled = scheduledFor !== undefined && Date.parse(scheduledFor) > Date.parse(repository.getNow());
     if (!isScheduled && account.availableBalance.minor < submission.amount.minor) {
@@ -264,9 +299,10 @@ export function createPaymentService(repository: MockRepository = getRepository(
       .map((payment) => structuredClone(payment));
   }
 
-  function processDuePayments(): Payment[] {
+  function processDuePayments(session: DemoSession): number {
+    authorizeOperations(session);
     const now = Date.parse(repository.getNow());
-    const processed: Payment[] = [];
+    let processed = 0;
     for (const payment of repository.getStore().payments) {
       if (payment.status !== 'scheduled' || Date.parse(payment.scheduledFor!) > now) continue;
       const account = accountForPayment(payment);
@@ -276,7 +312,7 @@ export function createPaymentService(repository: MockRepository = getRepository(
         account.availableBalance.minor -= payment.amount.minor;
         transition(payment, 'pending', 'Payment became due');
       }
-      processed.push(structuredClone(payment));
+      processed += 1;
     }
     return processed;
   }

@@ -6,13 +6,27 @@ export type PaymentHistoryOptions = {
 };
 
 export function mountPaymentHistory(root: HTMLElement, options: PaymentHistoryOptions): () => void {
-  function render(): void {
+  function render(alertMessage?: string): void {
     const heading = document.createElement('h1');
     heading.textContent = 'Payment history';
     heading.tabIndex = -1;
     const content = document.createElement('div');
     content.className = 'payment-history__items';
-    const payments = options.getPayments();
+    let payments: Payment[];
+    let displayedAlert = alertMessage;
+    try {
+      payments = options.getPayments();
+    } catch {
+      payments = [];
+      displayedAlert = 'Your session may have expired. Sign in again to view payment history.';
+    }
+
+    if (displayedAlert) {
+      const alert = document.createElement('p');
+      alert.setAttribute('role', 'alert');
+      alert.textContent = displayedAlert;
+      content.append(alert);
+    }
 
     if (payments.length === 0) {
       const empty = document.createElement('p');
@@ -55,9 +69,13 @@ export function mountPaymentHistory(root: HTMLElement, options: PaymentHistoryOp
         cancelButton.textContent = 'Cancel payment';
         cancelButton.setAttribute('aria-label', `Cancel payment ${payment.id}`);
         cancelButton.addEventListener('click', () => {
-          options.cancelPayment(payment.id);
-          render();
-          root.querySelector('h1')?.focus();
+          try {
+            options.cancelPayment(payment.id);
+            render();
+            root.querySelector('h1')?.focus();
+          } catch {
+            render('The payment could not be cancelled. Its latest status is shown below.');
+          }
         });
         article.append(cancelButton);
       }
