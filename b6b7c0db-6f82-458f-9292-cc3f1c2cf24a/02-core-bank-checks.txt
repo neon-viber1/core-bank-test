@@ -1,0 +1,77 @@
+$ node --experimental-strip-types --test src/mocks/repository/index.test.ts
+TAP version 13
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 1 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 1.801055
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 2 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 1.554663
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 3 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 1.099982
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 4 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 0.90994
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 332.564675
+
+$ tsc --noEmit --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/repository/index.ts
+
+$ tsc --noEmit --strict --target ES2022 --module ES2022 --moduleResolution bundler --lib ES2022,DOM,DOM.Iterable src/features/accessibility/accessible-journey.ts
+
+$ CORE_BANK_ARTIFACT_DIR=/state/artifacts node --test src/features/accessibility/accessible-journey.browser.test.mjs
+TAP version 13
+# Subtest: keyboard sign-in, compact navigation, and transfer review work at 320px
+ok 1 - keyboard sign-in, compact navigation, and transfer review work at 320px
+  ---
+  duration_ms: 7419.602433
+  type: 'test'
+  ...
+# Subtest: keyboard journey remains accessible at 375px with reduced motion
+ok 2 - keyboard journey remains accessible at 375px with reduced motion
+  ---
+  duration_ms: 8546.07354
+  type: 'test'
+  ...
+# Subtest: wide-screen navigation remains keyboard reachable without a compact menu
+ok 3 - wide-screen navigation remains keyboard reachable without a compact menu
+  ---
+  duration_ms: 7604.05881
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 25107.259506
+
+Toolchain: v22.24.0
+Version 5.9.3
+Chromium 156.0.8078.149 built on Debian GNU/Linux 12 (bookworm)
+
+No pnpm workspace/package scripts, lint config, or CI workflow exists in this repository snapshot.
+
+$ git diff --check
