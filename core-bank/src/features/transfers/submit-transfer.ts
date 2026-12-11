@@ -19,10 +19,10 @@ export type TransferRequest = {
   amount: Money;
 };
 
-export type TransferSubmissionResult = {
+export type TransferSubmissionResult = Readonly<{
   transfer: TransferSnapshot;
   reused: boolean;
-};
+}>;
 
 export type TransferSubmissionErrorCode =
   | 'unauthorized'
@@ -115,7 +115,7 @@ export async function submitTransfer(
     if (!idempotencyRecord.result) {
       throw new Error('Transfer idempotency record has no completed result.');
     }
-    return { transfer: idempotencyRecord.result, reused: true };
+    return createSubmissionResult(idempotencyRecord.result, true);
   }
 
   if (
@@ -182,7 +182,7 @@ export async function submitTransfer(
         now().toISOString(),
         error instanceof Error ? error.message : 'The simulated rail failed unexpectedly.',
       );
-      return { transfer: persistTransferResult(store, transfer), reused: false };
+      return createSubmissionResult(persistTransferResult(store, transfer), false);
     }
 
     if (result.outcome === 'success') {
@@ -196,7 +196,7 @@ export async function submitTransfer(
         detail: 'The simulated rail timed out; the reserved transfer remains pending.',
       });
     }
-    return { transfer: persistTransferResult(store, transfer), reused: false };
+    return createSubmissionResult(persistTransferResult(store, transfer), false);
   });
 
   let operations = pendingOperations.get(store);
@@ -222,6 +222,13 @@ function samePayload(payload: TransferSubmissionPayload, request: TransferReques
     payload.amount.minor === request.amount.minor &&
     payload.amount.currency === request.amount.currency
   );
+}
+
+function createSubmissionResult(
+  transfer: TransferSnapshot,
+  reused: boolean,
+): TransferSubmissionResult {
+  return Object.freeze({ transfer, reused });
 }
 
 function createTransferSnapshot(transfer: Transfer): TransferSnapshot {

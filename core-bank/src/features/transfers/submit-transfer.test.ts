@@ -103,13 +103,20 @@ test('coalesces concurrent identical submissions for every rail outcome', async 
 
     const firstPending = submitTransfer(store, rail, request, { now: fixedNow });
     const secondPending = submitTransfer(store, rail, request, { now: fixedNow });
+    const mutationCheck = firstPending.then((result) => {
+      assert.throws(
+        () => Object.assign(result, { transfer: { id: 'fabricated-transfer' } }),
+        TypeError,
+      );
+    });
+    const secondObserved = secondPending.then((result) => result);
     await Promise.resolve();
     finishRail(
       outcome === 'failure'
         ? { outcome, reason: 'Test failure' }
         : { outcome },
     );
-    const [first, second] = await Promise.all([firstPending, secondPending]);
+    const [first, second] = await Promise.all([firstPending, secondObserved, mutationCheck]);
 
     assert.equal(submissionCount, 1);
     assert.strictEqual(second, first);
@@ -126,6 +133,49 @@ test('coalesces concurrent identical submissions for every rail outcome', async 
       outcome === 'timeout' ? 247_500 : 250_000 - (outcome === 'success' ? 2_500 : 0),
     );
   }
+});
+
+test('rejects a conflicting payload while the original submission is in flight', async () => {
+  const repository = createRepository();
+  const store = repository.getStore();
+  const session = createSession(repository);
+  let finishRail!: (result: TransferRailResult) => void;
+  let submissionCount = 0;
+  const rail: MockTransferRail = {
+    submit: () => {
+      submissionCount += 1;
+      return new Promise((resolve) => {
+        finishRail = resolve;
+      });
+    },
+    getSubmissionCount: () => submissionCount,
+  };
+  const original = submitTransfer(store, rail, createRequest(session), { now: fixedNow });
+  await Promise.resolve();
+
+  await expectTransferError(
+    submitTransfer(
+      store,
+      rail,
+      createRequest(session, { amount: { minor: 2_501, currency: 'EUR' } }),
+      { now: fixedNow },
+    ),
+    'conflict',
+  );
+  assert.equal(submissionCount, 1);
+  assert.equal(store.transfers.length, 1);
+  assert.equal(store.accounts[0]!.availableBalance.minor, 247_500);
+  assert.equal(store.accounts[0]!.currentBalance.minor, 250_000);
+
+  finishRail({ outcome: 'success' });
+  const result = await original;
+
+  assert.equal(result.transfer.amount.minor, 2_500);
+  assert.equal(result.transfer.status, 'posted');
+  assert.equal(submissionCount, 1);
+  assert.equal(store.accounts[0]!.availableBalance.minor, 247_500);
+  assert.equal(store.accounts[0]!.currentBalance.minor, 247_500);
+  assert.equal(store.ledgerEntries.filter(({ postingGroupId }) => postingGroupId === `posting-${result.transfer.id}`).length, 2);
 });
 
 test('stores rail failure as a reusable result and releases the full reservation', async () => {
