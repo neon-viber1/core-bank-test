@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFreshStore, type DemoSession } from '../../mocks/repository/index.ts';
-import { createIdempotencyKeyManager, createMockTransferAdapter, TransferError, type TransferPayload } from '../../mocks/transfers/adapter.ts';
+import { createIdempotencyKeyManager, createMockTransferAdapter, getStoreIdempotencyKeys, TransferError, type TransferPayload } from '../../mocks/transfers/adapter.ts';
 import { createTransferPayload, formatEuro, parseEuroAmount, validateTransfer, type TransferValues } from './transfer.ts';
 
 const completeValues: TransferValues = {
@@ -235,3 +235,24 @@ test('prevents insufficient-funds transfer without changing balances', async (co
     assert.equal(account.availableBalance.minor, 250_000);
   });
 });
+
+test('submissions, references and keys belong to the store, so a new adapter replays a timed-out submit once', async () => {
+  const { store, session } = createSession();
+  const payload = createTransferPayload(completeValues);
+  const first = createMockTransferAdapter({ store });
+  const key = createStoreKey(store, session.customerId, payload);
+  await assert.rejects(first.submit({ session, idempotencyKey: key, payload, outcome: 'timeout_once' }), { code: 'timeout' });
+  const before = store.accounts.find((a) => a.id === payload.sourceAccountId)!.availableBalance.minor;
+  const second = createMockTransferAdapter({ store });
+  assert.equal(createStoreKey(store, session.customerId, payload), key);
+  const receipt = await second.submit({ session, idempotencyKey: key, payload });
+  assert.equal(receipt.paymentReference, 'PAY-000001');
+  assert.equal(store.accounts.find((a) => a.id === payload.sourceAccountId)!.availableBalance.minor, before);
+  const other = createTransferPayload({ ...completeValues, amount: '10.00' });
+  const next = await second.submit({ session, idempotencyKey: createStoreKey(store, session.customerId, other), payload: other });
+  assert.equal(next.paymentReference, 'PAY-000002');
+});
+
+function createStoreKey(store: Parameters<typeof getStoreIdempotencyKeys>[0], customerId: string, payload: TransferPayload): string {
+  return getStoreIdempotencyKeys(store).forTransfer(customerId, payload);
+}

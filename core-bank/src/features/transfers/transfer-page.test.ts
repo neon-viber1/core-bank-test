@@ -4,27 +4,34 @@ import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 // Mount-boundary regression tests. They run the real page module in headless Chromium through a
-// local Vite server, because the journey needs a DOM. Both tools are resolved from the global
-// Node modules directory; the suite is skipped when they are not installed.
-const require = createRequire('/usr/local/lib/node_modules/');
+// local Vite server, because the journey needs a DOM. Vite and Playwright are resolved from the
+// project first and then from the global Node modules directory (override with GLOBAL_NODE_MODULES).
+// These tests never skip: when the tools or Chromium are missing the suite fails with setup guidance.
+const globalModules = process.env.GLOBAL_NODE_MODULES ?? '/usr/local/lib/node_modules/';
+const projectRequire = createRequire(import.meta.url);
+const globalRequire = createRequire(globalModules.endsWith('/') ? globalModules : `${globalModules}/`);
+function load(name: string): any {
+  try { return projectRequire(name); } catch { /* fall back to the global install */ }
+  try { return globalRequire(name); } catch {
+    throw new Error(`Cannot load "${name}". Install it (npm install --global vite playwright) or set GLOBAL_NODE_MODULES.`);
+  }
+}
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-let skip: string | false = false;
+const skip = false;
 let server: { close(): Promise<void>; listen(): Promise<unknown>; resolvedUrls?: { local: string[] } };
 let browser: { close(): Promise<void>; newPage(): Promise<any> };
 let page: any;
 
 before(async () => {
-  try {
-    const { createServer } = require('vite');
-    const { chromium } = require('playwright');
+  {
+    const { createServer } = load('vite');
+    const { chromium } = load('playwright');
     server = await createServer({ root, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 } });
     await server.listen();
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium', args: ['--no-sandbox'] });
     page = await browser.newPage();
     await page.goto(`${server.resolvedUrls!.local[0]}src/features/transfers/index.html`);
     await page.getByLabel('From account').waitFor();
-  } catch (error) {
-    skip = `Vite or Chromium unavailable: ${(error as Error).message}`;
   }
 });
 
@@ -160,4 +167,64 @@ test('disables Edit while a submit is pending so an edited review cannot be over
     return { editDisabled, confirmDisabled, receipt };
   `);
   assert.deepEqual(result, { editDisabled: true, confirmDisabled: true, receipt: true });
+});
+
+test('drops a stale submit continuation after the review was edited and resubmitted', { skip }, async () => {
+  const result = await inPage<{ receipt: boolean; review: string }>(`
+    const store = createFreshStore();
+    const el = makeRoot();
+    mountTransferJourney(el, { session: makeSession(store), store });
+    await toReview(el);
+    let receiptEverRendered = false;
+    new MutationObserver((records) => {
+      for (const r of records) for (const n of r.addedNodes) if (n.textContent.includes('Transfer submitted')) receiptEverRendered = true;
+    })
+      .observe(el, { childList: true, subtree: true });
+    el.querySelector('#confirm-transfer').click(); // first attempt in flight
+    const edit = el.querySelector('#edit-transfer');
+    edit.removeAttribute('disabled'); // bypass the UI guard to exercise the attempt check directly
+    edit.click();
+    fill(el, 'amount', '30.00');
+    el.querySelector('#transfer-form').requestSubmit();
+    await wait(); await wait();
+    await wait();
+    const out = { receipt: receiptEverRendered, review: el.textContent };
+    el.remove();
+    return out;
+  `);
+  assert.equal(result.receipt, false);
+  assert.match(result.review, /Review your transfer/);
+  assert.match(result.review, /€30\.00/);
+});
+
+test('remounting after a timed-out submit replays the original submission without a second debit', { skip }, async () => {
+  const result = await inPage<{ first: string; second: string; available: number }>(`
+    const store = createFreshStore();
+    const session = makeSession(store);
+    const before = store.accounts.find((a) => a.id === 'acct-checking-01').availableBalance.minor;
+    const el = makeRoot();
+    const outcome = (root) => { root.querySelector('#demo-outcome').value = 'timeout_once'; };
+    let unmount = mountTransferJourney(el, { session, store });
+    fill(el, 'sourceAccountId', 'acct-checking-01');
+    fill(el, 'beneficiaryId', 'beneficiary-ray-01');
+    fill(el, 'amount', '25.00');
+    outcome(el);
+    el.querySelector('#transfer-form').requestSubmit();
+    await wait();
+    el.querySelector('#confirm-transfer').click();
+    await wait(); await wait();
+    const first = el.textContent;
+    unmount();
+    unmount = mountTransferJourney(el, { session, store });
+    await toReview(el);
+    el.querySelector('#confirm-transfer').click();
+    await wait(); await wait();
+    const second = el.textContent;
+    const available = before - store.accounts.find((a) => a.id === 'acct-checking-01').availableBalance.minor;
+    el.remove();
+    return { first, second, available };
+  `);
+  assert.match(result.first, /delayed/);
+  assert.match(result.second, /PAY-000001/);
+  assert.equal(result.available, 2500);
 });

@@ -1,4 +1,4 @@
-import { createIdempotencyKeyManager, createMockTransferAdapter, TransferError, type TransferPayload } from '../../mocks/transfers/adapter.ts';
+import { createMockTransferAdapter, getStoreIdempotencyKeys, TransferError, type TransferPayload } from '../../mocks/transfers/adapter.ts';
 import { getStore, type DemoSession, type RepositoryStore } from '../../mocks/repository/index.ts';
 import { createTransferPayload, formatEuro, validateTransfer, type TransferValues } from './transfer.ts';
 
@@ -48,7 +48,7 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
   const beneficiaries = store.beneficiaries
     .filter((beneficiary) => beneficiary.customerId === customerId)
     .map((beneficiary) => ({ ...beneficiary, name: `${beneficiary.name} · ${beneficiary.maskedAccountNumber}` }));
-  const keys = createIdempotencyKeyManager();
+  const keys = getStoreIdempotencyKeys(store);
   const values: TransferValues = { sourceAccountId: '', beneficiaryId: '', amount: '', reference: '' };
   let activePayload: TransferPayload | undefined;
   let activeKey: string | undefined;

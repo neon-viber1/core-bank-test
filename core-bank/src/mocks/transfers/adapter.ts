@@ -27,13 +27,34 @@ const failureMessages: Partial<Record<TransferOutcome, string>> = {
   access_denied: 'This demo session cannot submit transfers.',
 };
 
+type Submission = { payload: TransferPayload; receipt: Receipt };
+type TransferLedgerState = { submissions: Map<string, Submission>; nextReference: number; keys: ReturnType<typeof createIdempotencyKeyManager> };
+
+// Submission records, the reference counter and idempotency keys belong to the store, not to an
+// adapter instance, so a remounted journey replays the original submission instead of debiting again.
+// A reset creates a new store object and therefore starts from an empty state.
+const ledgerStates = new WeakMap<RepositoryStore, TransferLedgerState>();
+
+function ledgerStateFor(store: RepositoryStore): TransferLedgerState {
+  let state = ledgerStates.get(store);
+  if (!state) {
+    state = { submissions: new Map(), nextReference: 1, keys: createIdempotencyKeyManager() };
+    ledgerStates.set(store, state);
+  }
+  return state;
+}
+
+export function getStoreIdempotencyKeys(store: RepositoryStore) {
+  return ledgerStateFor(store).keys;
+}
+
 export function createMockTransferAdapter({ store, timeoutOnce = false }: { store: RepositoryStore; timeoutOnce?: boolean }) {
-  const submissions = new Map<string, { payload: TransferPayload; receipt: Receipt }>();
+  const state = ledgerStateFor(store);
+  const submissions = state.submissions;
   const sessionClaims = new WeakMap<DemoSession, Pick<DemoSession, 'customerId' | 'role' | 'expiresAt'>>();
   for (const session of store.sessions) {
     sessionClaims.set(session, { customerId: session.customerId, role: session.role, expiresAt: session.expiresAt });
   }
-  let nextReference = 1;
   let shouldTimeout = timeoutOnce;
 
   return {
@@ -87,14 +108,14 @@ export function createMockTransferAdapter({ store, timeoutOnce = false }: { stor
       }
 
       const receipt: Receipt = {
-        paymentReference: `PAY-${String(nextReference).padStart(6, '0')}`,
+        paymentReference: `PAY-${String(state.nextReference).padStart(6, '0')}`,
         status: 'Pending',
         sourceAccountId: payload.sourceAccountId,
         beneficiaryId: payload.beneficiaryId,
         amount: structuredClone(payload.amount),
         reference: payload.reference,
       };
-      nextReference += 1;
+      state.nextReference += 1;
       source.availableBalance = {
         minor: source.availableBalance.minor - payload.amount.minor,
         currency: source.availableBalance.currency,
