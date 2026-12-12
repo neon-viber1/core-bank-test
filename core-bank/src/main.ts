@@ -7,7 +7,7 @@ import {
 import './style.css';
 
 const mock = new CoreBankMock();
-const session = mock.signIn();
+let session = mock.signIn();
 let editorBeneficiaryId: string | null = null;
 let pendingDeactivationId: string | null = null;
 let paymentSequence = 1;
@@ -35,8 +35,39 @@ function displayBeneficiary(beneficiary: Beneficiary): string {
   return `${escapeHtml(beneficiary.name)} · ${maskAccountIdentifier(beneficiary.accountIdentifier)}`;
 }
 
+function isUnauthorized(error: unknown): boolean {
+  return error instanceof MockError && error.code === 'unauthorized';
+}
+
+function renderSessionExpired(): void {
+  editorBeneficiaryId = null;
+  pendingDeactivationId = null;
+  appRoot.innerHTML = `
+    <header class="topbar">
+      <a class="brand" href="#beneficiaries" aria-label="Core Bank home"><span class="brand-mark" aria-hidden="true">C</span>Core Bank</a>
+      <span class="simulation-badge"><span aria-hidden="true">●</span> Simulation</span>
+    </header>
+    <main class="page-shell">
+      <section class="payment-panel" role="alert" id="session-expired">
+        <h1>Your demo session has expired</h1>
+        <p class="intro">Nothing was changed. Start a new simulated session to continue managing beneficiaries.</p>
+        <button class="button button-primary" type="button" data-action="restart-session">Start new demo session</button>
+      </section>
+    </main>`;
+  appRoot.querySelector<HTMLButtonElement>('[data-action="restart-session"]')?.focus();
+}
+
 function render(): void {
-  const beneficiaries = mock.listBeneficiaries(session);
+  let beneficiaries: Beneficiary[];
+  try {
+    beneficiaries = mock.listBeneficiaries(session);
+  } catch (error) {
+    if (isUnauthorized(error)) {
+      renderSessionExpired();
+      return;
+    }
+    throw error;
+  }
   const activeBeneficiaries = beneficiaries.filter((beneficiary) => beneficiary.active);
   const cards = beneficiaries
     .map(
@@ -163,6 +194,15 @@ function setValidationErrors(nameMessage: string, accountMessage: string): void 
 }
 
 function onRootClick(event: MouseEvent): void {
+  try {
+    handleRootClick(event);
+  } catch (error) {
+    if (!isUnauthorized(error)) throw error;
+    renderSessionExpired();
+  }
+}
+
+function handleRootClick(event: MouseEvent): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
   const button = target.closest<HTMLButtonElement>('[data-action]');
@@ -170,6 +210,11 @@ function onRootClick(event: MouseEvent): void {
   const action = button.dataset.action;
   const beneficiaryId = button.dataset.id;
 
+  if (action === 'restart-session') {
+    session = mock.signIn();
+    render();
+    return;
+  }
   if (action === 'create') openEditor();
   if (action === 'edit' && beneficiaryId) {
     const beneficiary = mock.listBeneficiaries(session).find((item) => item.id === beneficiaryId);
@@ -216,6 +261,10 @@ function onRootSubmit(event: SubmitEvent): void {
       root?.querySelector<HTMLDialogElement>('#beneficiary-dialog')?.close();
       render();
     } catch (error) {
+      if (isUnauthorized(error)) {
+        renderSessionExpired();
+        return;
+      }
       if (error instanceof MockError && error.code === 'validation') {
         const accountError = error.message.includes('account identifier') || error.message.includes('Use 5')
           ? error.message
@@ -247,6 +296,10 @@ function onRootSubmit(event: SubmitEvent): void {
         result.className = 'payment-result is-visible';
       }
     } catch (error) {
+      if (isUnauthorized(error)) {
+        renderSessionExpired();
+        return;
+      }
       if (result) {
         result.textContent = error instanceof Error ? error.message : 'Payment could not be completed.';
         result.className = 'payment-result is-visible is-error';

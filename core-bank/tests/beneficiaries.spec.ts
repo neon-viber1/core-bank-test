@@ -1,4 +1,9 @@
+import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+
+const shotsDir = process.env.SCREENSHOT_DIR ?? 'test-results/screenshots';
+mkdirSync(shotsDir, { recursive: true });
+const shot = (name: string): string => `${shotsDir}/${name}`;
 
 test('manages beneficiaries accessibly and prevents inactive payment selection', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -47,7 +52,7 @@ test('manages beneficiaries accessibly and prevents inactive payment selection',
   await expect(confirmation).toBeVisible();
   await expect(confirmation.locator('#deactivation-recipient')).toContainText('•••• 4821');
   await expect(confirmation.getByText('SIMACCT4821')).toHaveCount(0);
-  await page.screenshot({ path: '/state/artifacts/beneficiary-deactivation-confirmation.png', fullPage: true });
+  await page.screenshot({ path: shot('beneficiary-deactivation-confirmation.png'), fullPage: true });
   await page.keyboard.press('Escape');
   await expect(confirmation).not.toBeVisible();
   await expect(northwind.getByText('Active')).toBeVisible();
@@ -70,21 +75,34 @@ test('renders a single-column mobile layout with usable controls', async ({ page
   const card = page.locator('.beneficiary-card').first();
   await expect(card.getByRole('button', { name: 'Edit' })).toBeVisible();
   await expect(card.getByRole('button', { name: 'Deactivate' })).toBeVisible();
-  await page.screenshot({ path: '/state/artifacts/beneficiary-list-mobile.png', fullPage: true });
+  await page.screenshot({ path: shot('beneficiary-list-mobile.png'), fullPage: true });
   await page.getByRole('button', { name: 'Add beneficiary' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.screenshot({ path: '/state/artifacts/beneficiary-form-mobile.png', fullPage: true });
+  await page.screenshot({ path: shot('beneficiary-form-mobile.png'), fullPage: true });
   await page.getByRole('button', { name: 'Cancel' }).click();
   await card.getByRole('button', { name: 'Deactivate' }).click();
   await expect(page.getByRole('dialog', { name: 'Deactivate beneficiary?' })).toBeVisible();
-  await page.screenshot({ path: '/state/artifacts/beneficiary-deactivation-confirmation-mobile.png', fullPage: true });
+  await page.screenshot({ path: shot('beneficiary-deactivation-confirmation-mobile.png'), fullPage: true });
 });
 
 test('captures beneficiary list and create form at desktop width', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
-  await page.screenshot({ path: '/state/artifacts/beneficiary-list-desktop.png', fullPage: true });
+  await page.screenshot({ path: shot('beneficiary-list-desktop.png'), fullPage: true });
   await page.getByRole('button', { name: 'Add beneficiary' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.screenshot({ path: '/state/artifacts/beneficiary-form-desktop.png', fullPage: true });
+  await page.screenshot({ path: shot('beneficiary-form-desktop.png'), fullPage: true });
+});
+
+test('shows a recoverable message when the demo session expires', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Deactivate', exact: true }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Deactivate beneficiary?' })).toBeVisible();
+  await page.clock.fastForward('02:00:00');
+  await page.getByRole('dialog').getByRole('button', { name: 'Deactivate', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Your demo session has expired');
+  await page.getByRole('button', { name: 'Start new demo session' }).click();
+  await expect(page.getByRole('heading', { name: 'Beneficiaries', level: 1 })).toBeVisible();
+  await expect(page.locator('[data-beneficiary-id="beneficiary-01"]').getByText('Active')).toBeVisible();
 });
