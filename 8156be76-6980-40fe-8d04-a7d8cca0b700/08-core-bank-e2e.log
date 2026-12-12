@@ -1,0 +1,13 @@
+
+> core-bank-simulation@1.0.0 e2e /workspace/core-bank
+> playwright test
+
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › tests/beneficiaries.spec.ts:8:1 › manages beneficiaries accessibly and prevents inactive payment selection (3.2s)
+  ✓  2 [chromium] › tests/beneficiaries.spec.ts:70:1 › renders a single-column mobile layout with usable controls (1.0s)
+  ✓  3 [chromium] › tests/beneficiaries.spec.ts:88:1 › captures beneficiary list and create form at desktop width (855ms)
+  ✓  4 [chromium] › tests/beneficiaries.spec.ts:97:1 › shows a recoverable message when the demo session expires (702ms)
+
+  4 passed (9.2s)
