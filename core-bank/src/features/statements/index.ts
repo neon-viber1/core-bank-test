@@ -2,13 +2,14 @@ import {
   createStatementService,
   NoStatementError,
   StatementAccessDeniedError,
+  type StatementSessionCapability,
   type Statement,
   type StatementService,
 } from '../../mocks/statements/index.ts';
-import { getStore, type DemoSession } from '../../mocks/repository/index.ts';
+import { getStore } from '../../mocks/repository/index.ts';
 
 export type StatementPageOptions = {
-  session: DemoSession;
+  session: StatementSessionCapability | undefined;
   service?: StatementService;
   initialMonth?: string;
 };

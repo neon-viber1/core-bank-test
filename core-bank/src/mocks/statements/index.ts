@@ -24,14 +24,27 @@ export type Statement = {
 
 export type StatementAccount = Pick<Account, 'id' | 'kind' | 'maskedNumber'>;
 
+declare const statementSessionBrand: unique symbol;
+
+export type StatementSessionCapability = {
+  readonly [statementSessionBrand]: true;
+};
+
 export type StatementService = {
-  listAccounts: (session: DemoSession) => StatementAccount[];
-  getStatement: (session: DemoSession, accountId: string, month: string) => Statement;
-  downloadCsv: (session: DemoSession, accountId: string, month: string) => string;
+  listAccounts: (session: StatementSessionCapability | undefined) => StatementAccount[];
+  getStatement: (session: StatementSessionCapability | undefined, accountId: string, month: string) => Statement;
+  downloadCsv: (session: StatementSessionCapability | undefined, accountId: string, month: string) => string;
 };
 
 type StoreSource = RepositoryStore | (() => RepositoryStore);
-type SessionSnapshot = Pick<DemoSession, 'customerId' | 'role' | 'expiresAt'>;
+type SessionSnapshot = Readonly<Pick<DemoSession, 'customerId' | 'role' | 'expiresAt'>>;
+type IssuedSession = {
+  store: RepositoryStore;
+  record: DemoSession;
+  snapshot: SessionSnapshot;
+};
+
+const issuedSessions = new WeakMap<StatementSessionCapability, IssuedSession>();
 
 export class StatementAccessDeniedError extends Error {
   constructor() {
@@ -47,28 +60,36 @@ export class NoStatementError extends Error {
   }
 }
 
+export function issueStatementSession(
+  store: RepositoryStore,
+  sessionData: DemoSession,
+): StatementSessionCapability {
+  const snapshot = Object.freeze({ ...sessionData });
+  const record = Object.freeze({ ...snapshot });
+  const capability = Object.freeze({}) as StatementSessionCapability;
+  store.sessions.push(record);
+  issuedSessions.set(capability, { store, record, snapshot });
+  return capability;
+}
+
 export function createStatementService(
   storeSource: StoreSource,
   now: () => number = Date.now,
 ): StatementService {
   const resolvedStoreSource = resolveStoreSource(storeSource);
-  const sessionSnapshots = new WeakMap<DemoSession, SessionSnapshot>();
-  for (const session of getStoreFromSource(resolvedStoreSource).sessions) {
-    sessionSnapshots.set(session, { ...session });
-  }
 
   return {
     listAccounts: (session) => {
       const store = getStoreFromSource(resolvedStoreSource);
-      const customerId = authorizeSession(store, session, now(), sessionSnapshots);
+      const customerId = authorizeSession(store, session, now());
       return store.accounts
         .filter(({ customerId: ownerId }) => ownerId === customerId)
         .map(({ id, kind, maskedNumber }) => ({ id, kind, maskedNumber }));
     },
     getStatement: (session, accountId, month) =>
-      buildStatement(resolvedStoreSource, session, accountId, month, now(), sessionSnapshots),
+      buildStatement(resolvedStoreSource, session, accountId, month, now()),
     downloadCsv: (session, accountId, month) => {
-      const statement = buildStatement(resolvedStoreSource, session, accountId, month, now(), sessionSnapshots);
+      const statement = buildStatement(resolvedStoreSource, session, accountId, month, now());
       if (statement.rows.length === 0) throw new NoStatementError();
       return statementToCsv(statement);
     },
@@ -77,14 +98,13 @@ export function createStatementService(
 
 function buildStatement(
   storeSource: StoreSource,
-  session: DemoSession,
+  session: StatementSessionCapability | undefined,
   accountId: string,
   month: string,
   currentTime: number,
-  sessionSnapshots: WeakMap<DemoSession, SessionSnapshot>,
 ): Statement {
   const store = getStoreFromSource(storeSource);
-  const customerId = authorizeSession(store, session, currentTime, sessionSnapshots);
+  const customerId = authorizeSession(store, session, currentTime);
   const account = findOwnedAccount(store, customerId, accountId);
   const { start, end } = monthBounds(month);
   const entries = store.ledgerEntries.filter((entry) => {
@@ -151,29 +171,23 @@ function resolveStoreSource(storeSource: StoreSource): () => RepositoryStore {
 
 function authorizeSession(
   store: RepositoryStore,
-  session: DemoSession,
+  session: StatementSessionCapability | undefined,
   currentTime: number,
-  sessionSnapshots: WeakMap<DemoSession, SessionSnapshot>,
 ): string {
-  const snapshot = session && typeof session === 'object'
-    ? sessionSnapshots.get(session)
-    : undefined;
-  const storedSession = store.sessions.some((candidate) => candidate === session);
-  const validExpiry = snapshot ? Date.parse(snapshot.expiresAt) : Number.NaN;
+  const issued = session ? issuedSessions.get(session) : undefined;
+  const validExpiry = issued ? Date.parse(issued.snapshot.expiresAt) : Number.NaN;
   if (
-    !snapshot
-    || !storedSession
-    || session.customerId !== snapshot.customerId
-    || session.role !== snapshot.role
-    || session.expiresAt !== snapshot.expiresAt
-    || snapshot.role !== 'customer'
+    !issued
+    || issued.store !== store
+    || !store.sessions.includes(issued.record)
+    || issued.snapshot.role !== 'customer'
     || !Number.isFinite(validExpiry)
     || !Number.isFinite(currentTime)
     || validExpiry <= currentTime
   ) {
     throw new StatementAccessDeniedError();
   }
-  return snapshot.customerId;
+  return issued.snapshot.customerId;
 }
 
 function findOwnedAccount(store: RepositoryStore, customerId: string, accountId: string): Account {
