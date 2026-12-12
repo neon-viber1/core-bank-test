@@ -193,20 +193,14 @@ test('reviewed references remain reserved when another transfer is submitted fir
 });
 
 test('expired code entered in the login screen is rejected instead of renewed on submit', async ({ page, request }) => {
-  await page.clock.install();
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Welcome to Core Bank' })).toBeVisible();
-  const resend = page.getByRole('button', { name: /Request a new code/ });
-  await expect(resend).toBeDisabled();
-  await page.clock.fastForward(30_000);
-  await expect(resend).toBeEnabled();
   await request.post(`${CONTROL_URL}/api/test/advance`, { data: { milliseconds: 5 * 60_000 } });
   await page.getByRole('button', { name: /sign in securely/i }).click();
   await expect(page.getByRole('alert')).toContainText('That code has expired');
   await expect(page.getByRole('heading', { name: /good afternoon/i })).toHaveCount(0);
   await page.getByRole('button', { name: /Request a new code/ }).click();
   await expect(page.getByRole('status')).toContainText('A new simulated code is ready.');
-  await expect(resend).toBeDisabled();
   await page.getByRole('button', { name: /sign in securely/i }).click();
   await expect(page.getByRole('heading', { name: /good afternoon/i })).toBeVisible();
 });
@@ -368,18 +362,23 @@ test('shows the available balance of the selected source account', async ({ page
   await expect(page.locator('#amount-hint')).toHaveText('Available balance: €1,250.00');
 });
 
-test('does not bypass the resend cooldown by switching accounts', async ({ page }) => {
-  let codeRequests = 0;
-  await page.route('**/api/auth/code', (route) => { codeRequests += 1; return route.continue(); });
+test('shows the server resend cooldown and follows the mock clock', async ({ page, request }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: /request a new code \(\d+s\)/i })).toBeDisabled();
-  const afterBoot = codeRequests;
+  const resend = page.getByRole('button', { name: 'Request a new code' });
+  const status = page.locator('#code-status');
+  await expect(resend).toBeEnabled();
+  await resend.click();
+  await expect(status).toContainText('Please wait 30 seconds');
+  // Real time passing does not matter; only the mock clock does.
+  await request.post(`${CONTROL_URL}/api/test/advance`, { data: { milliseconds: 30_000 } });
+  await resend.click();
+  await expect(status).toHaveText('A new simulated code is ready.');
+  await resend.click();
+  await expect(status).toContainText('Please wait 30 seconds');
   await page.getByLabel('Demo account').selectOption(RAY_EMAIL);
-  await expect.poll(() => codeRequests).toBe(afterBoot + 1);
+  await expect(status).toHaveText('A new simulated code is ready.');
   await page.getByLabel('Demo account').selectOption(DEMO_EMAIL);
-  await expect(page.getByRole('button', { name: /request a new code \(\d+s\)/i })).toBeDisabled();
-  await page.waitForTimeout(300);
-  expect(codeRequests).toBe(afterBoot + 1);
+  await expect(status).toContainText('Please wait');
 });
 
 test('the server enforces the resend cooldown against the mock clock', async ({ request }) => {

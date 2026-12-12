@@ -13,8 +13,6 @@ let selectedPayment: { id: string; reference: string; status: string } | undefin
 let notice = '';
 let transferCounter = 0;
 let activityRequest = 0;
-const resendCooldownUntil: Record<string, number> = {};
-let resendCooldownTimer: ReturnType<typeof setInterval> | undefined;
 
 const money = (minor: number) => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(minor / 100);
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
@@ -31,10 +29,6 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
 }
 
 function renderLogin(demo: Demo, error = '', selectedEmail = demo.accounts[0].email): void {
-  if (resendCooldownTimer) {
-    clearInterval(resendCooldownTimer);
-    resendCooldownTimer = undefined;
-  }
   app.innerHTML = `
     <main class="login-wrap">
       <section class="login-card" aria-labelledby="login-title">
@@ -60,39 +54,23 @@ function renderLogin(demo: Demo, error = '', selectedEmail = demo.accounts[0].em
   const emailInput = document.querySelector<HTMLSelectElement>('#email')!;
   const submitButton = document.querySelector<HTMLButtonElement>('#login-form button[type="submit"]')!;
   const resendButton = document.querySelector<HTMLButtonElement>('#resend-code')!;
-  const remainingSeconds = (): number => Math.max(0, Math.ceil(((resendCooldownUntil[emailInput.value] ?? 0) - Date.now()) / 1_000));
-  const updateResendCooldown = (): void => {
-    const secondsRemaining = remainingSeconds();
-    resendButton.disabled = secondsRemaining > 0;
-    resendButton.textContent = secondsRemaining > 0 ? `Request a new code (${secondsRemaining}s)` : 'Request a new code';
-  };
-  const startResendCooldown = (): void => {
-    resendCooldownUntil[emailInput.value] = Date.now() + 30_000;
-    updateResendCooldown();
-  };
-  updateResendCooldown();
-  resendCooldownTimer = setInterval(updateResendCooldown, 1_000);
   const requestCode = async (): Promise<void> => {
-    if (remainingSeconds() > 0) return;
     submitButton.disabled = true;
     resendButton.disabled = true;
     try {
       await api('/api/auth/code', { email: emailInput.value });
       document.querySelector<HTMLElement>('#code-status')!.textContent = 'A new simulated code is ready.';
       document.querySelector<HTMLInputElement>('#code')!.value = demo.code;
-      startResendCooldown();
     } catch (failure) {
       document.querySelector<HTMLElement>('#code-status')!.textContent = failure instanceof Error ? failure.message : 'Unable to request a new code.';
     } finally {
       submitButton.disabled = false;
-      updateResendCooldown();
+      resendButton.disabled = false;
     }
   };
-  // boot() has just requested a code for the preselected account.
-  if (!(emailInput.value in resendCooldownUntil)) startResendCooldown();
+  // The cooldown is enforced by the mock bank on its own clock; a 429 message is shown as the status.
   emailInput.addEventListener('change', () => {
     document.querySelector<HTMLElement>('#code-status')!.textContent = '';
-    updateResendCooldown();
     void requestCode();
   });
   resendButton.addEventListener('click', () => void requestCode());
@@ -102,9 +80,6 @@ function renderLogin(demo: Demo, error = '', selectedEmail = demo.accounts[0].em
     const code = document.querySelector<HTMLInputElement>('#code')!;
     try {
       const result = await api<{ sessionId: string }>('/api/login', { email, code: code.value });
-      if (resendCooldownTimer) clearInterval(resendCooldownTimer);
-      resendCooldownTimer = undefined;
-      delete resendCooldownUntil[email];
       sessionId = result.sessionId;
       activityRequest += 1;
       transfer = undefined;
@@ -171,9 +146,6 @@ async function renderDashboard(): Promise<void> {
     transfer = undefined;
     selectedPayment = undefined;
     notice = '';
-    if (resendCooldownTimer) clearInterval(resendCooldownTimer);
-    resendCooldownTimer = undefined;
-    for (const key of Object.keys(resendCooldownUntil)) delete resendCooldownUntil[key];
     localStorage.removeItem('synthetic-session');
     await boot();
   });
