@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 1 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 2.309899
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 2 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 2.055464
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 3 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 0.793031
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 4 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 0.880152
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 243.313684
