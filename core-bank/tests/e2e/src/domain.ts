@@ -68,6 +68,7 @@ export class MockBank {
   private payments: Payment[] = [];
   private timeoutNext = false;
   private readonly demoCode = '246810';
+  private readonly resendCooldown = 30_000;
   private readonly codeLifetime = 5 * 60_000;
   private readonly sessionLifetime = 30 * 60_000;
 
@@ -125,6 +126,11 @@ export class MockBank {
   startLogin(email: string): { email: string; code: string; expiresAt: string } {
     const customer = this.customers.find((item) => item.email === email);
     if (!customer) throw new BankError(401, 'We could not verify that demo account.');
+    const previous = this.codeIssuedAt.get(customer.id);
+    if (previous !== undefined && this.now < previous + this.resendCooldown) {
+      const seconds = Math.ceil((previous + this.resendCooldown - this.now) / 1_000);
+      throw new BankError(429, `Please wait ${seconds} seconds before requesting a new demo code.`);
+    }
     this.codeIssuedAt.set(customer.id, this.now);
     return { email, code: this.demoCode, expiresAt: new Date(this.now + this.codeLifetime).toISOString() };
   }

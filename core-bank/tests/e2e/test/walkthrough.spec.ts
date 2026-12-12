@@ -108,6 +108,7 @@ test('rejects expired and invalid codes, then expires sessions', async ({ reques
   await request.post('/api/auth/code', { data: { email: DEMO_EMAIL } });
   const invalid = await request.post('/api/login', { data: { email: DEMO_EMAIL, code: '000000' } });
   expect(invalid.status()).toBe(401);
+  await request.post(`${CONTROL_URL}/api/test/advance`, { data: { milliseconds: 30_000 } });
   await request.post('/api/auth/code', { data: { email: DEMO_EMAIL } });
   await request.post(`${CONTROL_URL}/api/test/advance`, { data: { milliseconds: 5 * 60_000 } });
   const expired = await request.post('/api/login', { data: { email: DEMO_EMAIL, code: DEMO_CODE } });
@@ -379,4 +380,18 @@ test('does not bypass the resend cooldown by switching accounts', async ({ page 
   await expect(page.getByRole('button', { name: /request a new code \(\d+s\)/i })).toBeDisabled();
   await page.waitForTimeout(300);
   expect(codeRequests).toBe(afterBoot + 1);
+});
+
+test('the server enforces the resend cooldown against the mock clock', async ({ request }) => {
+  const first = await request.post('/api/auth/code', { data: { email: DEMO_EMAIL } });
+  expect(first.ok()).toBeTruthy();
+  const early = await request.post('/api/auth/code', { data: { email: DEMO_EMAIL } });
+  expect(early.status()).toBe(429);
+  expect((await early.json()).message).toContain('30 seconds');
+  await request.post(`${CONTROL_URL}/api/test/advance`, { data: { milliseconds: 29_000 } });
+  expect((await request.post('/api/auth/code', { data: { email: DEMO_EMAIL } })).status()).toBe(429);
+  await request.post(`${CONTROL_URL}/api/test/advance`, { data: { milliseconds: 1_000 } });
+  expect((await request.post('/api/auth/code', { data: { email: DEMO_EMAIL } })).ok()).toBeTruthy();
+  // A different account has its own cooldown.
+  expect((await request.post('/api/auth/code', { data: { email: RAY_EMAIL } })).ok()).toBeTruthy();
 });

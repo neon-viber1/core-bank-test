@@ -88,7 +88,8 @@ function renderLogin(demo: Demo, error = '', selectedEmail = demo.accounts[0].em
       updateResendCooldown();
     }
   };
-  if (!(emailInput.value in resendCooldownUntil)) void requestCode();
+  // boot() has just requested a code for the preselected account.
+  if (!(emailInput.value in resendCooldownUntil)) startResendCooldown();
   emailInput.addEventListener('change', () => {
     document.querySelector<HTMLElement>('#code-status')!.textContent = '';
     updateResendCooldown();
@@ -324,7 +325,8 @@ async function boot(): Promise<void> {
       localStorage.removeItem('synthetic-session');
     }
   }
-  await api('/api/auth/code', { email: demo.accounts[0].email });
+  // A 429 only means a code was issued recently; the displayed code stays valid.
+  await api('/api/auth/code', { email: demo.accounts[0].email }).catch(() => undefined);
   renderLogin(demo);
 }
 
