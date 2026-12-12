@@ -191,6 +191,15 @@ export function mountActivityApp(options: AppOptions = {}): void {
     appRoot.querySelector<HTMLElement>('#receipt-heading')?.focus();
   }
 
+  function renderReceiptError(): void {
+    appRoot.innerHTML = `<section class="state-panel panel" aria-labelledby="receipt-heading">
+      <p class="eyebrow">Transaction details</p><h1 id="receipt-heading" tabindex="-1">Receipt unavailable</h1>
+      <p class="error" role="alert">We could not load this receipt. Try again.</p>
+      <button type="button" data-action="retry-receipt">Try again</button> <a class="button-link secondary" href="/activity">Back to activity</a>
+    </section>`;
+    appRoot.querySelector<HTMLElement>('#receipt-heading')?.focus();
+  }
+
   function renderRoute(): void {
     if (!state.session) {
       renderAccessDenied();
@@ -202,7 +211,7 @@ export function mountActivityApp(options: AppOptions = {}): void {
         renderReceipt(adapter.getReceipt(state.session, id));
       } catch (error) {
         if (error instanceof ActivityAccessError) renderAccessDenied();
-        else renderError('We could not load this receipt. Try again.');
+        else renderReceiptError();
       }
       return;
     }
@@ -283,6 +292,8 @@ export function mountActivityApp(options: AppOptions = {}): void {
       state.page = 1;
       state.validation = '';
       void refreshActivity();
+    } else if (action === 'retry-receipt') {
+      renderRoute();
     } else if (action === 'retry') {
       void refreshActivity();
     } else if (action === 'next' || action === 'previous') {

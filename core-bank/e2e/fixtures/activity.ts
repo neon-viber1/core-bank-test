@@ -29,16 +29,22 @@ transactions.push({
 });
 store.ledgerEntries = transactions as unknown as RepositoryStore['ledgerEntries'];
 
+const receiptFailureRequested = new URLSearchParams(window.location.search).has('receiptFail');
 const requestedRoute = new URLSearchParams(window.location.search).get('route');
 if (requestedRoute?.startsWith('/activity')) window.history.replaceState({}, '', requestedRoute);
 const retryRequested = new URLSearchParams(window.location.search).has('retry');
 let repositoryCalls = 0;
 let retryThrown = false;
+let receiptFailureThrown = false;
 mountActivityApp({ repository: { getStore: () => {
   repositoryCalls += 1;
   if (retryRequested && !retryThrown && repositoryCalls === 2) {
     retryThrown = true;
     throw new Error('Simulated one-time fixture read failure.');
+  }
+  if (receiptFailureRequested && !receiptFailureThrown && new Error().stack?.includes('getReceipt')) {
+    receiptFailureThrown = true;
+    throw new Error('Simulated one-time receipt read failure.');
   }
   return store;
 } } });

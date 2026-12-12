@@ -102,6 +102,17 @@ test('captures filtered activity and a receipt on desktop and mobile', async ({ 
   await page.screenshot({ path: `${artifactDirectory}/core-bank-receipt-mobile.png`, fullPage: true });
 });
 
+test('shows a receipt-specific error with retry instead of the activity list', async ({ page }) => {
+  await page.goto('/e2e/fixture.html?route=/activity/txn-12&receiptFail=1');
+  await page.getByRole('button', { name: 'Start demo session' }).click();
+  await expect(page.getByRole('heading', { name: 'Receipt unavailable' })).toBeFocused();
+  await expect(page.getByRole('alert')).toContainText('We could not load this receipt');
+  await expect(page.getByRole('navigation', { name: 'Activity pages' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: 'Receipt' })).toBeFocused();
+  await expect(page.getByText('txn-12', { exact: true })).toBeVisible();
+});
+
 test('harness server answers malformed URLs with 400 and stays up', async ({ request }) => {
   const bad = await request.get('/activity/%E0%A4%A');
   expect(bad.status()).toBe(400);
