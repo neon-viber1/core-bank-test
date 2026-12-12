@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
 import { getStore, resetStore, type DemoSession } from '../repository/index.ts';
 import { AuditAccessError, createAuditAdapter } from './index.ts';
-import { registerAuthenticatedOperationsSession } from './session-authority.ts';
+import * as authorityModule from './session-authority.ts';
+import { signInOperationsUser } from './session-authority.ts';
 
 const fixedNow = Date.parse('2026-01-01T11:00:00.000Z');
 const activeSessionInput: DemoSession = {
@@ -135,7 +136,10 @@ test('reset clears authorized sessions and preserves the same private synthetic 
 });
 
 function registerSession(session: DemoSession): DemoSession {
-  const registered = registerAuthenticatedOperationsSession(session, () => fixedNow);
+  const registered = signInOperationsUser(session.customerId, '246810', {
+    now: () => fixedNow,
+    ttlMs: Date.parse(session.expiresAt) - fixedNow,
+  });
   assert.ok(registered);
   return registered;
 }
@@ -149,3 +153,16 @@ function captureError(callback: () => unknown): Error {
   }
   assert.fail('Expected the adapter to reject the request.');
 }
+
+test('operations sign-in requires the known user and simulated code, and denies forged inputs', () => {
+  const options = { now: () => fixedNow };
+  const adapter = createAuditAdapter(options);
+  assert.equal(signInOperationsUser('user-operations-01', 'wrong-code', options), undefined);
+  assert.equal(signInOperationsUser('customer-ray-01', '246810', options), undefined);
+  assert.equal(signInOperationsUser('user-operations-01', '246810', { ...options, ttlMs: -1 }), undefined);
+  assert.equal('registerAuthenticatedOperationsSession' in authorityModule, false);
+  assert.throws(() => adapter.list({ customerId: 'user-operations-01', role: 'operations', expiresAt: '2099-01-01T00:00:00.000Z' }), AuditAccessError);
+  const session = signInOperationsUser('user-operations-01', '246810', options);
+  assert.ok(session);
+  assert.equal(adapter.list(session).length, 2);
+});
