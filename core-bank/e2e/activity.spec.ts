@@ -119,3 +119,10 @@ test('harness server answers malformed URLs with 400 and stays up', async ({ req
   const ok = await request.get('/activity');
   expect(ok.status()).toBe(200);
 });
+
+test('harness server only serves built files from dist', async ({ request }) => {
+  for (const path of ['/package.json', '/src/mocks/repository/index.ts', '/tools/serve.mjs']) {
+    expect((await request.get(path)).status(), path).toBe(403);
+  }
+  expect((await request.get('/dist/features/activity/styles.css')).status()).toBe(200);
+});

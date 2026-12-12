@@ -20,7 +20,8 @@ createServer(async (request, response) => {
   if (pathname === '/e2e/fixture.html') requestedPath = '/dist/e2e/fixture.html';
   requestedPath = requestedPath === '/' ? '/dist/features/activity/index.html' : requestedPath;
   let filename = path.resolve(root, `.${requestedPath}`);
-  if (!filename.startsWith(`${root}${path.sep}`)) {
+  const servedRoot = path.join(root, 'dist');
+  if (!filename.startsWith(`${servedRoot}${path.sep}`)) {
     response.writeHead(403).end('Forbidden');
     return;
   }
