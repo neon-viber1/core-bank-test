@@ -38,6 +38,7 @@ export function mountPaymentHistory(root: HTMLElement, options: PaymentHistoryOp
     for (const payment of payments) {
       const article = document.createElement('article');
       article.className = 'payment-history__item';
+      article.setAttribute('data-payment-id', payment.id);
       const title = document.createElement('h2');
       title.textContent = `Payment ${payment.id}`;
       const status = document.createElement('p');
@@ -77,7 +78,8 @@ export function mountPaymentHistory(root: HTMLElement, options: PaymentHistoryOp
             root.querySelector<HTMLElement>('h1')?.focus();
           } catch {
             render('The payment could not be cancelled. Its latest status is shown below.');
-            const refreshedStatus = root.querySelector<HTMLElement>('[role="status"]');
+            const refreshedItem = root.querySelector<HTMLElement>(`[data-payment-id="${payment.id}"]`);
+            const refreshedStatus = refreshedItem?.querySelector<HTMLElement>('[role="status"]');
             if (refreshedStatus) refreshedStatus.focus();
             else root.querySelector<HTMLElement>('[role="alert"]')?.focus();
           }

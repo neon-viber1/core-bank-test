@@ -13,7 +13,6 @@ class FakeElement {
   dateTime = '';
   tabIndex = 0;
   focused = false;
-  tabIndex = 0;
   textContent = '';
   readonly tagName: string;
 
@@ -189,5 +188,31 @@ test('an unavailable history is explained without rendering stale controls', () 
 
     assert.match(alert(root)?.textContent ?? '', /session may have expired/);
     assert.equal(button(root), undefined);
+  });
+});
+
+test('failed cancellation of a later payment focuses that payment, not the first', () => {
+  withFakeDocument(() => {
+    const root = rootElement();
+    let secondStatus: Payment['status'] = 'pending';
+    mountPaymentHistory(root as unknown as HTMLElement, {
+      getPayments: () => [
+        { ...createPayment('pending'), id: 'payment-0001' },
+        { ...createPayment(secondStatus), id: 'payment-0002' },
+      ],
+      cancelPayment: () => {
+        secondStatus = 'posted';
+        throw new Error('Cannot cancel a payment in posted status');
+      },
+    });
+
+    const buttons = root.findAll((element) => element.tagName === 'button');
+    buttons[1]?.listeners.get('click')?.();
+
+    const statuses = root.findAll((element) => element.attributes.get('role') === 'status');
+    assert.equal(statuses.length, 2);
+    assert.equal(statuses[0]?.focused, false);
+    assert.equal(statuses[1]?.textContent, 'Status: posted');
+    assert.equal(statuses[1]?.focused, true);
   });
 });
