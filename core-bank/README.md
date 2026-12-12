@@ -15,6 +15,20 @@ From this folder, run:
 node --experimental-strip-types --test src/mocks/repository/index.test.ts
 ```
 
+## Activity feature
+
+The activity feature uses the resettable mock repository and can run independently while the foundation app shell is not present in this checkout. From this folder, install dependencies, build and start the local feature harness:
+
+```sh
+pnpm install
+pnpm run build
+node tools/serve.mjs
+```
+
+Open `/activity`. Start a clearly labeled demo customer session to view the activity list. The session lasts 15 minutes and is authorized again for each list or receipt request. The feature's fixture tests use isolated synthetic records and do not change the shared repository fixtures.
+
+Run the feature checks with `pnpm run typecheck`, `pnpm run lint`, `pnpm run test`, and `pnpm run e2e`. Playwright downloads Chromium with `pnpm exec playwright install chromium` when it is not already available.
+
 ## Typecheck
 
 With TypeScript available, typecheck the repository implementation from this folder:

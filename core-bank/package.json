@@ -1,0 +1,19 @@
+{
+  "name": "core-bank-activity",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && mkdir -p dist/features/activity dist/e2e && cp src/features/activity/index.html src/features/activity/styles.css dist/features/activity/ && cp e2e/fixtures/activity.html dist/e2e/fixture.html",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src e2e tools --max-warnings=0",
+    "test": "node --experimental-strip-types --test src/mocks/repository/index.test.ts src/mocks/activity.test.ts",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^22.15.30",
+    "eslint": "^9.28.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.34.1"
+  }
+}
