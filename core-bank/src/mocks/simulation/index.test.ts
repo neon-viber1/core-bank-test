@@ -179,6 +179,48 @@ test('reset restores fixtures and sessions, returns to normal and invalidates in
   assert.equal((await simulation.readAccounts(nextSession)).length, 2);
 });
 
+test('reset from another simulation instance clears shared scenarios and invalidates pending rail work', async () => {
+  resetStore();
+  let releaseRailTimeout = (): void => undefined;
+  const first = createDemoSimulation({
+    development: true,
+    wait: () => new Promise<void>((resolve) => {
+      releaseRailTimeout = resolve;
+    }),
+  });
+  const second = createDemoSimulation({ development: true });
+  const session = first.createSession('customer-ray-01');
+  const firstListenerCalls: number[] = [];
+  const secondListenerCalls: number[] = [];
+  first.subscribe(() => firstListenerCalls.push(firstListenerCalls.length + 1));
+  second.subscribe(() => secondListenerCalls.push(secondListenerCalls.length + 1));
+
+  first.selectScenario('rail-timeout');
+  assert.equal(first.getScenario(), 'rail-timeout');
+  assert.equal(second.getScenario(), 'rail-timeout');
+  assert.equal(firstListenerCalls.length, 1);
+  assert.equal(secondListenerCalls.length, 1);
+
+  const pendingRailRequest = first.requestMockRail(session, 'acct-checking-01');
+  second.reset();
+
+  assert.equal(first.getScenario(), 'normal');
+  assert.equal(second.getScenario(), 'normal');
+  assert.equal(firstListenerCalls.length, 2);
+  assert.equal(secondListenerCalls.length, 2);
+  await assert.rejects(pendingRailRequest, MockRequestInvalidatedError);
+
+  releaseRailTimeout();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(getStore().sessions, []);
+  assert.deepEqual(getStore().accounts.map(({ id }) => id), [
+    'acct-checking-01',
+    'acct-savings-01',
+    'acct-checking-02',
+  ]);
+});
+
 test('scenario changes and reset are denied when development controls are disabled', () => {
   const simulation = createDemoSimulation({ development: false });
 

@@ -13,6 +13,27 @@ const defaultRepository: MockRepository = {
   reset: resetStore,
 };
 
+type SharedSimulationState = {
+  scenario: DemoScenario;
+  listeners: Set<() => void>;
+  invalidators: Set<() => void>;
+};
+
+const sharedStates = new WeakMap<MockRepository, SharedSimulationState>();
+
+function getSharedState(repository: MockRepository): SharedSimulationState {
+  let state = sharedStates.get(repository);
+  if (!state) {
+    state = {
+      scenario: 'normal',
+      listeners: new Set(),
+      invalidators: new Set(),
+    };
+    sharedStates.set(repository, state);
+  }
+  return state;
+}
+
 export type DemoScenario =
   | 'normal'
   | 'empty-data'
@@ -86,13 +107,11 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
   const slowRequestMs = options.slowRequestMs ?? 1_500;
   const railTimeoutMs = options.railTimeoutMs ?? 1_000;
   const sessionDurationMs = options.sessionDurationMs ?? 30 * 60 * 1_000;
-  const listeners = new Set<() => void>();
-  const invalidators = new Set<() => void>();
+  const sharedState = getSharedState(repository);
   const sessionRecords = new Map<DemoSession, DemoSession>();
-  let scenario: DemoScenario = 'normal';
 
   function notify(): void {
-    for (const listener of listeners) listener();
+    for (const listener of sharedState.listeners) listener();
   }
 
   function requireDevelopmentControls(): void {
@@ -126,11 +145,11 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
     } catch (error) {
       return Promise.reject(error);
     }
-    const activeScenario = scenario;
+    const activeScenario = sharedState.scenario;
     let cancelRequest = (): void => undefined;
     const invalidated = new Promise<never>((_resolve, reject) => {
       cancelRequest = () => reject(new MockRequestInvalidatedError());
-      invalidators.add(cancelRequest);
+      sharedState.invalidators.add(cancelRequest);
     });
     const request = (async () => {
       if (activeScenario === 'slow-requests') await wait(slowRequestMs);
@@ -139,23 +158,23 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
     })();
 
     return Promise.race([request, invalidated]).finally(() => {
-      invalidators.delete(cancelRequest);
+      sharedState.invalidators.delete(cancelRequest);
     });
   }
 
   return {
-    getScenario: () => scenario,
+    getScenario: () => sharedState.scenario,
     selectScenario: (nextScenario) => {
       requireDevelopmentControls();
       if (!demoScenarios.some(({ id }) => id === nextScenario)) {
         throw new Error(`Unknown demo scenario: ${nextScenario}`);
       }
-      scenario = nextScenario;
+      sharedState.scenario = nextScenario;
       notify();
     },
     subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+      sharedState.listeners.add(listener);
+      return () => sharedState.listeners.delete(listener);
     },
     createSession: (customerId) => {
       const customer = repository
@@ -222,11 +241,11 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
       }),
     reset: () => {
       requireDevelopmentControls();
-      for (const invalidate of invalidators) invalidate();
-      invalidators.clear();
+      for (const invalidate of sharedState.invalidators) invalidate();
+      sharedState.invalidators.clear();
       sessionRecords.clear();
       repository.reset();
-      scenario = 'normal';
+      sharedState.scenario = 'normal';
       notify();
     },
   };
