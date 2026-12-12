@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
-import { DEMO_CODE, DEMO_EMAIL, RAY_EMAIL, loginByApi, loginByUi, reset, signedGet, signedPost } from './support.js';
+import { CONTROL_URL, DEMO_CODE, DEMO_EMAIL, RAY_EMAIL, loginByApi, loginByUi, reset, signedGet, signedPost } from './support.js';
 
 test.beforeEach(async ({ request }) => reset(request));
 
@@ -64,7 +64,7 @@ test('walks from demo sign-in to a €25 receipt and safely repeats it', async (
 
   await page.getByRole('button', { name: 'Repeat same submission' }).click();
   await expect(page.locator('#repeat-result')).toContainText(`Original reference returned: ${reference}`);
-  const state = await (await request.get('/api/test/state')).json();
+  const state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   const account = state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01');
   expect(account.current.minor).toBe(7_500);
   expect(state.payments).toHaveLength(1);
@@ -90,7 +90,7 @@ test('rapid identical submits share one payment; a changed payload conflicts', a
   expect((await first.json()).payment.reference).toBe((await second.json()).payment.reference);
   const conflict = await signedPost(request, sessionId, '/api/transfers', { ...input, amountMinor: 2_600 });
   expect(conflict.status()).toBe(409);
-  const state = await (await request.get('/api/test/state')).json();
+  const state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01').current.minor).toBe(7_500);
   expect(state.payments).toHaveLength(1);
   expect(state.payments[0].reference).toMatch(/^SIM-EUR-\d{6}$/);
@@ -109,13 +109,13 @@ test('rejects expired and invalid codes, then expires sessions', async ({ reques
   const invalid = await request.post('/api/login', { data: { email: DEMO_EMAIL, code: '000000' } });
   expect(invalid.status()).toBe(401);
   await request.post('/api/auth/code', { data: { email: DEMO_EMAIL } });
-  await request.post('/api/test/advance', { data: { milliseconds: 5 * 60_000 } });
+  await request.post(`${CONTROL_URL}/api/test/advance`, { data: { milliseconds: 5 * 60_000 } });
   const expired = await request.post('/api/login', { data: { email: DEMO_EMAIL, code: DEMO_CODE } });
   expect(expired.status()).toBe(401);
   await request.post('/api/auth/code', { data: { email: DEMO_EMAIL } });
   const login = await request.post('/api/login', { data: { email: DEMO_EMAIL, code: DEMO_CODE } });
   const sessionId = (await login.json()).sessionId as string;
-  await request.post('/api/test/advance', { data: { milliseconds: 30 * 60_000 } });
+  await request.post(`${CONTROL_URL}/api/test/advance`, { data: { milliseconds: 30 * 60_000 } });
   expect((await signedGet(request, sessionId, '/api/dashboard')).status()).toBe(401);
 });
 
@@ -129,7 +129,7 @@ test('insufficient funds and changed ownership cannot mutate another customer ac
     sourceAccountId: 'acct-checking-02', beneficiaryId: 'payee-01', amountMinor: 2_500, currency: 'EUR', idempotencyKey: 'wrong-owner',
   });
   expect(otherOwner.status()).toBe(403);
-  const state = await (await request.get('/api/test/state')).json();
+  const state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   expect(state.payments).toHaveLength(0);
   expect(state.postings).toHaveLength(0);
   expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01').current.minor).toBe(10_000);
@@ -137,7 +137,7 @@ test('insufficient funds and changed ownership cannot mutate another customer ac
 
 test('simulated rail timeout keeps values and retry posts exactly once', async ({ page, request }) => {
   await loginByUi(page);
-  await request.post('/api/test/timeout-next');
+  await request.post(`${CONTROL_URL}/api/test/timeout-next`);
   await page.getByRole('button', { name: 'Make a transfer' }).click();
   await page.getByLabel('Amount').fill('25.00');
   await page.getByRole('button', { name: 'Review transfer' }).click();
@@ -145,14 +145,14 @@ test('simulated rail timeout keeps values and retry posts exactly once', async (
   await expect(page.getByText(/simulated payment rail timed out/i)).toBeVisible();
   await expect(page.getByText('€25.00', { exact: true })).toBeVisible();
   await expect(page.locator('#preview-reference')).toHaveText('SIM-EUR-000001');
-  const pendingState = await (await request.get('/api/test/state')).json();
+  const pendingState = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   const pendingAccount = pendingState.accounts.find((item: { id: string }) => item.id === 'acct-checking-01');
   expect(pendingAccount.current.minor).toBe(10_000);
   expect(pendingAccount.available.minor).toBe(7_500);
   expect(pendingState.postings).toHaveLength(0);
   await page.getByRole('button', { name: /confirm transfer/i }).click();
   await expect(page.getByRole('heading', { name: 'You’re all set' })).toBeFocused();
-  const state = await (await request.get('/api/test/state')).json();
+  const state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   expect(state.payments).toHaveLength(1);
   expect(state.payments[0].history.map((item: { status: string }) => item.status)).toEqual(['pending', 'posted']);
   expect(state.postings).toHaveLength(2);
@@ -162,14 +162,14 @@ test('simulated rail timeout keeps values and retry posts exactly once', async (
 test('a €60 timeout retry posts after excluding its own pending hold', async ({ request }) => {
   const sessionId = await loginByApi(request);
   const transfer = { sourceAccountId: 'acct-checking-01', beneficiaryId: 'payee-01', amountMinor: 6_000, currency: 'EUR', idempotencyKey: 'sixty-timeout-retry' };
-  await request.post('/api/test/timeout-next');
+  await request.post(`${CONTROL_URL}/api/test/timeout-next`);
   expect((await signedPost(request, sessionId, '/api/transfers', transfer)).status()).toBe(504);
-  let state = await (await request.get('/api/test/state')).json();
+  let state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01').available.minor).toBe(4_000);
   const retry = await signedPost(request, sessionId, '/api/transfers', transfer);
   expect(retry.ok()).toBeTruthy();
   const result = await retry.json();
-  state = await (await request.get('/api/test/state')).json();
+  state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   expect(result.payment.status).toBe('posted');
   expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01')).toMatchObject({ current: { minor: 4_000 }, available: { minor: 4_000 } });
   expect(state.payments).toHaveLength(1);
@@ -199,7 +199,7 @@ test('expired code entered in the login screen is rejected instead of renewed on
   await expect(resend).toBeDisabled();
   await page.clock.fastForward(30_000);
   await expect(resend).toBeEnabled();
-  await request.post('/api/test/advance', { data: { milliseconds: 5 * 60_000 } });
+  await request.post(`${CONTROL_URL}/api/test/advance`, { data: { milliseconds: 5 * 60_000 } });
   await page.getByRole('button', { name: /sign in securely/i }).click();
   await expect(page.getByRole('alert')).toContainText('That code has expired');
   await expect(page.getByRole('heading', { name: /good afternoon/i })).toHaveCount(0);
@@ -270,18 +270,18 @@ test('switching customers after a receipt clears the previous transfer state', a
 
 test('cancellation releases available balance without creating postings', async ({ request }) => {
   const sessionId = await loginByApi(request);
-  const scheduled = await signedPost(request, sessionId, '/api/test/scheduled', {
+  const scheduled = await signedPost(request, sessionId, `${CONTROL_URL}/api/test/scheduled`, {
     sourceAccountId: 'acct-checking-01', beneficiaryId: 'payee-01', amountMinor: 2_500, currency: 'EUR', idempotencyKey: 'cancel-me',
   });
   const payment = (await scheduled.json()).payment;
-  let state = await (await request.get('/api/test/state')).json();
+  let state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   let account = state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01');
   expect(payment.status).toBe('scheduled');
   expect(account.current.minor).toBe(10_000);
   expect(account.available.minor).toBe(7_500);
   const cancelled = await signedPost(request, sessionId, `/api/transfers/${payment.id}/cancel`, {});
   expect((await cancelled.json()).status).toBe('cancelled');
-  state = await (await request.get('/api/test/state')).json();
+  state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   account = state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01');
   expect(account.current.minor).toBe(10_000);
   expect(account.available.minor).toBe(10_000);
@@ -297,11 +297,11 @@ test('operations audit is read-only, customers stay isolated, and reset restores
   const operationsSession = await loginByApi(request, 'demo.operations@corebank.test');
   const operationsDashboard = await signedGet(request, operationsSession, '/api/dashboard');
   expect((await operationsDashboard.json()).accounts).toEqual([]);
-  const stateBeforeAudit = await (await request.get('/api/test/state')).json();
+  const stateBeforeAudit = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   const audit = await signedGet(request, operationsSession, '/api/operations/audit');
   expect(audit.ok()).toBeTruthy();
   expect((await audit.json()).some((entry: { action: string }) => entry.action === 'transfer-posted')).toBeTruthy();
-  expect(await (await request.get('/api/test/state')).json()).toEqual(stateBeforeAudit);
+  expect(await (await request.get(`${CONTROL_URL}/api/test/state`)).json()).toEqual(stateBeforeAudit);
   await page.goto('/');
   await page.getByLabel('Demo account').selectOption('demo.operations@corebank.test');
   await page.getByRole('button', { name: /sign in securely/i }).click();
@@ -310,14 +310,73 @@ test('operations audit is read-only, customers stay isolated, and reset restores
   await expect(page.getByRole('heading', { name: 'Audit trail' })).toBeVisible();
   await reset(request);
   expect((await signedGet(request, customerSession, '/api/dashboard')).status()).toBe(401);
-  const state = await (await request.get('/api/test/state')).json();
+  const state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   expect(state.activeSessions).toBe(0);
   expect(state.payments).toHaveLength(0);
   expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01').current.minor).toBe(10_000);
   await reset(request);
-  const repeatedReset = await (await request.get('/api/test/state')).json();
+  const repeatedReset = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
   expect(repeatedReset.accounts).toEqual(state.accounts);
   const nextCustomerSession = await loginByApi(request, RAY_EMAIL);
   expect(nextCustomerSession).not.toBe(customerSession);
   expect((await signedGet(request, customerSession, '/api/dashboard')).status()).toBe(401);
+});
+
+test('keeps a scheduled transfer scheduled when retried after a rail timeout', async ({ request }) => {
+  const sessionId = await loginByApi(request);
+  const payload = { sourceAccountId: 'acct-checking-01', beneficiaryId: 'payee-01', amountMinor: 2_500, currency: 'EUR', idempotencyKey: 'scheduled-timeout' };
+  await request.post(`${CONTROL_URL}/api/test/timeout-next`);
+  const first = await signedPost(request, sessionId, `${CONTROL_URL}/api/test/scheduled`, payload);
+  expect((await first.json()).payment.status).toBe('pending');
+  const retry = await signedPost(request, sessionId, `${CONTROL_URL}/api/test/scheduled`, payload);
+  expect((await retry.json()).payment.status).toBe('scheduled');
+  const delivery = await signedPost(request, sessionId, '/api/transfers', { ...payload, delivery: 'scheduled' });
+  expect((await delivery.json()).payment.status).toBe('scheduled');
+  const state = await (await request.get(`${CONTROL_URL}/api/test/state`)).json();
+  expect(state.postings).toHaveLength(0);
+  expect(state.accounts.find((item: { id: string }) => item.id === 'acct-checking-01').current.minor).toBe(10_000);
+});
+
+test('a one-time code can create only one session', async ({ request }) => {
+  await request.post('/api/auth/code', { data: { email: DEMO_EMAIL } });
+  expect((await request.post('/api/login', { data: { email: DEMO_EMAIL, code: DEMO_CODE } })).ok()).toBeTruthy();
+  expect((await request.post('/api/login', { data: { email: DEMO_EMAIL, code: DEMO_CODE } })).status()).toBe(401);
+});
+
+test('test controls and the ledger are not served by the customer-facing server', async ({ request }) => {
+  for (const path of ['/api/test/state', '/api/test/reset']) {
+    const response = path.endsWith('reset') ? await request.post(path) : await request.get(path);
+    expect(response.status()).toBe(404);
+  }
+});
+
+test('rejects an amount that rounds to zero minor units and focuses the amount field', async ({ page }) => {
+  await loginByUi(page);
+  await page.getByRole('link', { name: /transfer/i }).first().click();
+  await page.getByLabel('Amount').fill('0.001');
+  await page.getByRole('button', { name: /review transfer/i }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'greater than €0.00' })).toBeVisible();
+  await expect(page.getByLabel('Amount')).toBeFocused();
+});
+
+test('shows the available balance of the selected source account', async ({ page }) => {
+  await loginByUi(page);
+  await page.getByRole('link', { name: /transfer/i }).first().click();
+  await expect(page.locator('#amount-hint')).toHaveText('Available balance: €100.00');
+  await page.getByLabel('From account').selectOption('acct-savings-01');
+  await expect(page.locator('#amount-hint')).toHaveText('Available balance: €1,250.00');
+});
+
+test('does not bypass the resend cooldown by switching accounts', async ({ page }) => {
+  let codeRequests = 0;
+  await page.route('**/api/auth/code', (route) => { codeRequests += 1; return route.continue(); });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /request a new code \(\d+s\)/i })).toBeDisabled();
+  const afterBoot = codeRequests;
+  await page.getByLabel('Demo account').selectOption(RAY_EMAIL);
+  await expect.poll(() => codeRequests).toBe(afterBoot + 1);
+  await page.getByLabel('Demo account').selectOption(DEMO_EMAIL);
+  await expect(page.getByRole('button', { name: /request a new code \(\d+s\)/i })).toBeDisabled();
+  await page.waitForTimeout(300);
+  expect(codeRequests).toBe(afterBoot + 1);
 });

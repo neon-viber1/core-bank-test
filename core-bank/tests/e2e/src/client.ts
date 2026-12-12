@@ -13,7 +13,7 @@ let selectedPayment: { id: string; reference: string; status: string } | undefin
 let notice = '';
 let transferCounter = 0;
 let activityRequest = 0;
-let resendCooldownUntil = 0;
+const resendCooldownUntil: Record<string, number> = {};
 let resendCooldownTimer: ReturnType<typeof setInterval> | undefined;
 
 const money = (minor: number) => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(minor / 100);
@@ -60,26 +60,20 @@ function renderLogin(demo: Demo, error = '', selectedEmail = demo.accounts[0].em
   const emailInput = document.querySelector<HTMLSelectElement>('#email')!;
   const submitButton = document.querySelector<HTMLButtonElement>('#login-form button[type="submit"]')!;
   const resendButton = document.querySelector<HTMLButtonElement>('#resend-code')!;
+  const remainingSeconds = (): number => Math.max(0, Math.ceil(((resendCooldownUntil[emailInput.value] ?? 0) - Date.now()) / 1_000));
   const updateResendCooldown = (): void => {
-    const secondsRemaining = Math.max(0, Math.ceil((resendCooldownUntil - Date.now()) / 1_000));
+    const secondsRemaining = remainingSeconds();
     resendButton.disabled = secondsRemaining > 0;
     resendButton.textContent = secondsRemaining > 0 ? `Request a new code (${secondsRemaining}s)` : 'Request a new code';
-    if (secondsRemaining === 0 && resendCooldownTimer) {
-      clearInterval(resendCooldownTimer);
-      resendCooldownTimer = undefined;
-    }
   };
   const startResendCooldown = (): void => {
-    resendCooldownUntil = Date.now() + 30_000;
+    resendCooldownUntil[emailInput.value] = Date.now() + 30_000;
     updateResendCooldown();
-    if (!resendCooldownTimer) resendCooldownTimer = setInterval(updateResendCooldown, 1_000);
   };
-  if (resendCooldownUntil === 0) startResendCooldown();
-  else {
-    updateResendCooldown();
-    if (resendCooldownUntil > Date.now()) resendCooldownTimer = setInterval(updateResendCooldown, 1_000);
-  }
+  updateResendCooldown();
+  resendCooldownTimer = setInterval(updateResendCooldown, 1_000);
   const requestCode = async (): Promise<void> => {
+    if (remainingSeconds() > 0) return;
     submitButton.disabled = true;
     resendButton.disabled = true;
     try {
@@ -94,7 +88,12 @@ function renderLogin(demo: Demo, error = '', selectedEmail = demo.accounts[0].em
       updateResendCooldown();
     }
   };
-  emailInput.addEventListener('change', () => void requestCode());
+  if (!(emailInput.value in resendCooldownUntil)) void requestCode();
+  emailInput.addEventListener('change', () => {
+    document.querySelector<HTMLElement>('#code-status')!.textContent = '';
+    updateResendCooldown();
+    void requestCode();
+  });
   resendButton.addEventListener('click', () => void requestCode());
   document.querySelector<HTMLFormElement>('#login-form')!.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -104,7 +103,7 @@ function renderLogin(demo: Demo, error = '', selectedEmail = demo.accounts[0].em
       const result = await api<{ sessionId: string }>('/api/login', { email, code: code.value });
       if (resendCooldownTimer) clearInterval(resendCooldownTimer);
       resendCooldownTimer = undefined;
-      resendCooldownUntil = 0;
+      delete resendCooldownUntil[email];
       sessionId = result.sessionId;
       activityRequest += 1;
       transfer = undefined;
@@ -173,7 +172,7 @@ async function renderDashboard(): Promise<void> {
     notice = '';
     if (resendCooldownTimer) clearInterval(resendCooldownTimer);
     resendCooldownTimer = undefined;
-    resendCooldownUntil = 0;
+    for (const key of Object.keys(resendCooldownUntil)) delete resendCooldownUntil[key];
     localStorage.removeItem('synthetic-session');
     await boot();
   });
@@ -216,14 +215,21 @@ function renderTransfer(error = ''): void {
   flow.innerHTML = `<section class="flow-card" aria-labelledby="transfer-title"><div class="step-label">STEP 1 OF 2 <span>·</span> Transfer details</div><h2 id="transfer-title">Send money</h2><p class="muted">Move money to someone you trust.</p><form id="transfer-form" novalidate>
     <label for="source">From account</label><select id="source">${dashboard!.accounts.map((account) => `<option value="${account.id}" ${existing?.sourceAccountId === account.id ? 'selected' : ''}>${escapeHtml(account.name)} · ${account.maskedNumber} · ${money(account.available.minor)} available</option>`).join('')}</select>
     <label for="beneficiary">To payee</label><select id="beneficiary">${dashboard!.beneficiaries.map((payee) => `<option value="${payee.id}" ${existing?.beneficiaryId === payee.id ? 'selected' : ''}>${escapeHtml(payee.name)} · ${escapeHtml(payee.maskedNumber)}</option>`).join('')}</select>
-    <label for="amount">Amount</label><div class="amount-input"><span>€</span><input id="amount" inputmode="decimal" value="${existing ? (existing.amountMinor / 100).toFixed(2) : '25.00'}" aria-describedby="amount-hint"><span>EUR</span></div><span id="amount-hint" class="hint">Available balance: ${money(dashboard!.accounts[0].available.minor)}</span>
+    <label for="amount">Amount</label><div class="amount-input"><span>€</span><input id="amount" inputmode="decimal" value="${existing ? (existing.amountMinor / 100).toFixed(2) : '25.00'}" aria-describedby="amount-hint"><span>EUR</span></div><span id="amount-hint" class="hint"></span>
     <div class="review-preview"><span>Transfer fee</span><strong>€0.00</strong><span>Estimated delivery</span><strong>Today · simulated instantly</strong></div>
     <p id="transfer-error" class="error" role="alert">${escapeHtml(error)}</p><button id="review-transfer" class="primary" type="submit">Review transfer <span aria-hidden="true">→</span></button></form></section>`;
+  const sourceSelect = document.querySelector<HTMLSelectElement>('#source')!;
+  const showAvailable = (): void => {
+    const account = dashboard!.accounts.find((item) => item.id === sourceSelect.value);
+    document.querySelector('#amount-hint')!.textContent = account ? `Available balance: ${money(account.available.minor)}` : '';
+  };
+  sourceSelect.addEventListener('change', showAvailable);
+  showAvailable();
   document.querySelector<HTMLFormElement>('#transfer-form')!.addEventListener('submit', (event) => {
     event.preventDefault();
     const amountInput = document.querySelector<HTMLInputElement>('#amount')!;
     const amount = Number(amountInput.value.replace(',', '.'));
-    if (!Number.isFinite(amount) || !Number.isSafeInteger(Math.round(amount * 100)) || amount <= 0) { amountInput.focus(); document.querySelector('#transfer-error')!.textContent = 'Enter an amount greater than €0.00.'; return; }
+    if (!Number.isFinite(amount) || !Number.isSafeInteger(Math.round(amount * 100)) || Math.round(amount * 100) <= 0) { amountInput.focus(); document.querySelector('#transfer-error')!.textContent = 'Enter an amount greater than €0.00.'; return; }
     const sourceAccountId = document.querySelector<HTMLSelectElement>('#source')!.value;
     const beneficiaryId = document.querySelector<HTMLSelectElement>('#beneficiary')!.value;
     const amountMinor = Math.round(amount * 100);
@@ -247,7 +253,14 @@ async function renderReview(error = ''): Promise<void> {
     transfer = undefined;
     return renderTransfer('Choose an account and payee available to this demo profile.');
   }
-  const { reference } = await api<{ reference: string }>('/api/transfers/preview-reference', transfer);
+  let reference: string;
+  try {
+    ({ reference } = await api<{ reference: string }>('/api/transfers/preview-reference', transfer));
+  } catch (failure) {
+    renderTransfer(failure instanceof Error ? failure.message : 'The transfer could not be reviewed.');
+    document.querySelector<HTMLInputElement>('#amount')?.focus();
+    return;
+  }
   const flow = document.querySelector<HTMLElement>('#flow')!;
   flow.innerHTML = `<section class="flow-card" aria-labelledby="review-title"><div class="step-label">STEP 2 OF 2 <span>·</span> Review</div><h2 id="review-title">Check the details</h2><p class="muted">Make sure everything looks right before you send.</p><dl class="review-list"><div><dt>From</dt><dd>${escapeHtml(source.name)} · ${escapeHtml(source.maskedNumber)}</dd></div><div><dt>To</dt><dd>${escapeHtml(beneficiary.name)} · ${escapeHtml(beneficiary.maskedNumber)}</dd></div><div><dt>Amount</dt><dd>${money(transfer.amountMinor)}</dd></div><div><dt>Fee</dt><dd>€0.00</dd></div><div><dt>Delivery</dt><dd>Today · simulated instantly</dd></div><div><dt>Reference</dt><dd id="preview-reference">${escapeHtml(reference)}</dd></div></dl><p class="simulation-note"><span class="simulation-dot"></span> Simulation · no money will move</p><p id="transfer-error" class="error" role="alert">${escapeHtml(error)}</p><div class="button-row"><button id="edit-transfer" class="secondary">Back to details</button><button id="submit-transfer" class="primary">Confirm transfer <span aria-hidden="true">→</span></button></div></section>`;
   document.querySelector('#edit-transfer')!.addEventListener('click', () => void renderTransfer());

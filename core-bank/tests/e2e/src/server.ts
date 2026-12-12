@@ -6,6 +6,7 @@ import { MockBank, BankError, type TransferInput } from './domain.js';
 const bank = new MockBank();
 const root = resolve(import.meta.dirname, '..');
 const port = Number(process.env.PORT ?? 4173);
+const controlPort = Number(process.env.CONTROL_PORT ?? 4174);
 
 async function jsonBody(request: import('node:http').IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
@@ -82,7 +83,35 @@ async function handle(request: import('node:http').IncomingMessage, response: im
       return;
     }
 
-    if (url.pathname.startsWith('/api/test/')) {
+    if (method === 'GET' && url.pathname === '/') {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      response.end(await readFile(resolve(root, 'public/index.html')));
+      return;
+    }
+    if (method === 'GET' && url.pathname === '/client.js') {
+      response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      response.end(await readFile(resolve(root, 'dist/client.js')));
+      return;
+    }
+    if (method === 'GET' && url.pathname === '/styles.css') {
+      response.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' });
+      response.end(await readFile(resolve(root, 'public/styles.css')));
+      return;
+    }
+    respond(response, 404, { message: 'Not found.' });
+  } catch (error) {
+    const failure = error instanceof BankError ? error : new BankError(400, error instanceof Error ? error.message : 'Invalid request.');
+    respond(response, failure.statusCode, { message: failure.message });
+  }
+}
+
+
+async function handleControl(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse): Promise<void> {
+  const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
+  const method = request.method ?? 'GET';
+  const sessionId = request.headers['x-session-id']?.toString();
+  try {
+    {
       if (method === 'POST' && url.pathname === '/api/test/reset') {
         bank.reset();
         respond(response, 200, { reset: true });
@@ -111,21 +140,6 @@ async function handle(request: import('node:http').IncomingMessage, response: im
       }
     }
 
-    if (method === 'GET' && url.pathname === '/') {
-      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-      response.end(await readFile(resolve(root, 'public/index.html')));
-      return;
-    }
-    if (method === 'GET' && url.pathname === '/client.js') {
-      response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
-      response.end(await readFile(resolve(root, 'dist/client.js')));
-      return;
-    }
-    if (method === 'GET' && url.pathname === '/styles.css') {
-      response.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' });
-      response.end(await readFile(resolve(root, 'public/styles.css')));
-      return;
-    }
     respond(response, 404, { message: 'Not found.' });
   } catch (error) {
     const failure = error instanceof BankError ? error : new BankError(400, error instanceof Error ? error.message : 'Invalid request.');
@@ -134,7 +148,12 @@ async function handle(request: import('node:http').IncomingMessage, response: im
 }
 
 const server = createServer((request, response) => void handle(request, response));
-server.listen(port, '127.0.0.1', () => console.log(`Synthetic bank walkthrough ready on http://127.0.0.1:${port}`));
+// Test controls (reset, clock, fault injection, ledger inspection) are served from a
+// separate loopback-only listener so the customer-facing server never exposes them.
+const controlServer = createServer((request, response) => void handleControl(request, response));
+controlServer.listen(controlPort, '127.0.0.1');
+server.listen(port, '127.0.0.1', () => console.log(`Synthetic bank walkthrough ready on http://127.0.0.1:${port} (test controls on ${controlPort})`));
 
-process.on('SIGTERM', () => server.close(() => process.exit(0)));
-process.on('SIGINT', () => server.close(() => process.exit(0)));
+const shutdown = (): void => { controlServer.close(); server.close(() => process.exit(0)); };
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

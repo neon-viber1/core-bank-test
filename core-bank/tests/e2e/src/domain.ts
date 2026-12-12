@@ -26,6 +26,7 @@ type Payment = {
   createdAt: string;
   history: { status: PaymentStatus; at: string }[];
   fingerprint: string;
+  deliveryMode: 'immediate' | 'scheduled';
 };
 type Activity = { id: string; accountId: string; label: string; amount: Money; status: PaymentStatus; at: string };
 type AuditEntry = { id: string; actorId: string; action: string; objectId: string; at: string };
@@ -139,6 +140,7 @@ export class MockBank {
       role: customer.role,
       expiresAt: this.now + this.sessionLifetime,
     };
+    this.codeIssuedAt.delete(customer.id);
     this.sessions.set(session.id, session);
     this.audit.push({ id: `audit-${this.audit.length + 1}`, actorId: customer.id, action: 'sign-in', objectId: session.id, at: this.currentTime() });
     return session;
@@ -217,7 +219,11 @@ export class MockBank {
       return { payment, replayed: false, timedOut: true };
     }
     if (payment.status === 'scheduled' || payment.status === 'cancelled') return { payment, replayed: true };
-    if (payment.status === 'pending' && scheduled) return { payment, replayed: true };
+    if (payment.status === 'pending' && payment.deliveryMode === 'scheduled') {
+      payment.status = 'scheduled';
+      payment.history.push({ status: 'scheduled', at: this.currentTime() });
+      return { payment, replayed: true };
+    }
     this.postPayment(payment, source, beneficiary, session.customerId);
     return { payment, replayed: Boolean(existing) };
   }
@@ -327,6 +333,7 @@ export class MockBank {
       createdAt: this.currentTime(),
       history: [{ status: scheduled ? 'scheduled' : 'pending', at: this.currentTime() }],
       fingerprint,
+      deliveryMode: scheduled ? 'scheduled' : 'immediate',
     };
     this.payments.push(payment);
     this.idempotency.set(`${customerId}:${idempotencyKey}`, { fingerprint, paymentId: payment.id });

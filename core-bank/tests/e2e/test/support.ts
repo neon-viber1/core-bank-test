@@ -3,9 +3,10 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 export const DEMO_EMAIL = 'demo.customer@corebank.test';
 export const RAY_EMAIL = 'ray.penber@corebank.test';
 export const DEMO_CODE = '246810';
+export const CONTROL_URL = 'http://127.0.0.1:4174';
 
 export async function reset(request: APIRequestContext): Promise<void> {
-  const response = await request.post('/api/test/reset');
+  const response = await request.post(`${CONTROL_URL}/api/test/reset`);
   expect(response.ok()).toBeTruthy();
 }
 
