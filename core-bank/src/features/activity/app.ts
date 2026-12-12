@@ -23,6 +23,7 @@ type AppState = {
   error: string;
   validation: string;
   restoreFocus: string | null;
+  draft: Record<string, string> | null;
 };
 
 const statusOrder = ['posted', 'pending', 'failed', 'reversed', 'scheduled', 'cancelled'] as const;
@@ -72,7 +73,18 @@ export function mountActivityApp(options: AppOptions = {}): void {
     error: '',
     validation: '',
     restoreFocus: null,
+    draft: null,
   };
+
+  const liveRegion = document.createElement('div');
+  liveRegion.className = 'visually-hidden';
+  liveRegion.setAttribute('role', 'status');
+  liveRegion.setAttribute('aria-live', 'polite');
+  appRoot.after(liveRegion);
+
+  function announce(message: string): void {
+    liveRegion.textContent = message;
+  }
 
   function customerName(): string {
     return repository.getStore().customers.find(({ id }) => id === state.session?.customerId)?.name ?? 'Demo customer';
@@ -89,6 +101,7 @@ export function mountActivityApp(options: AppOptions = {}): void {
   }
 
   function renderAccessDenied(): void {
+    state.restoreFocus = null;
     appRoot.innerHTML = `<section class="state-panel panel" aria-labelledby="state-heading">
       <p class="eyebrow">Protected activity</p>
       <h1 id="state-heading" tabindex="-1">Access unavailable</h1>
@@ -117,7 +130,10 @@ export function mountActivityApp(options: AppOptions = {}): void {
       </article>`;
     }).join('') ?? '';
 
-    const selectedStatus = state.filters.status ?? '';
+    const draft = state.draft;
+    const draftValue = (name: string, applied: string | undefined): string => draft?.[name] ?? applied ?? '';
+    const selectedStatus = draftValue('status', state.filters.status);
+    const selectedAccount = draftValue('accountId', state.filters.accountId);
     const activityContent = state.loading
       ? '<div class="empty-state" role="status"><p>Loading activity…</p></div>'
       : state.error
@@ -135,20 +151,20 @@ export function mountActivityApp(options: AppOptions = {}): void {
       <h2>Filter activity</h2>
       <div class="filter-grid">
         <label>Account<select name="accountId"><option value="">All accounts</option>${accounts.map((account) =>
-          `<option value="${escapeHtml(account.id)}" ${state.filters.accountId === account.id ? 'selected' : ''}>${escapeHtml(account.kind === 'checking' ? 'Checking' : 'Savings')} · ${escapeHtml(account.maskedNumber)}</option>`
+          `<option value="${escapeHtml(account.id)}" ${selectedAccount === account.id ? 'selected' : ''}>${escapeHtml(account.kind === 'checking' ? 'Checking' : 'Savings')} · ${escapeHtml(account.maskedNumber)}</option>`
         ).join('')}</select></label>
-        <label>From date<input type="date" name="startDate" value="${escapeHtml(toInputDate(state.filters.startDate))}" /></label>
-        <label>To date<input type="date" name="endDate" value="${escapeHtml(toInputDate(state.filters.endDate))}" /></label>
+        <label>From date<input type="date" name="startDate" value="${escapeHtml(draft?.startDate ?? toInputDate(state.filters.startDate))}" /></label>
+        <label>To date<input type="date" name="endDate" value="${escapeHtml(draft?.endDate ?? toInputDate(state.filters.endDate))}" /></label>
         <label>Status<select name="status"><option value="">All statuses</option>${statusOrder.map((status) =>
           `<option value="${status}" ${selectedStatus === status ? 'selected' : ''}>${activityStatusText[status].label}</option>`
         ).join('')}</select></label>
-        <label>Merchant, counterparty or description<input name="merchant" type="search" value="${escapeHtml(state.filters.merchant ?? '')}" placeholder="Search activity" /></label>
+        <label>Merchant, counterparty or description<input name="merchant" type="search" value="${escapeHtml(draftValue('merchant', state.filters.merchant))}" placeholder="Search activity" /></label>
       </div>
       ${state.validation ? `<p class="validation" role="alert">${escapeHtml(state.validation)}</p>` : ''}
       <div class="filter-actions"><button type="submit">Apply filters</button><button class="secondary" type="button" data-action="clear-filters">Clear filters</button></div>
     </form>
     <section class="panel" aria-labelledby="results-heading">
-      <div class="list-heading"><h2 id="results-heading" tabindex="-1">Transactions</h2><span class="result-count" role="status">${state.loading ? 'Loading…' : `${state.pageData?.total ?? 0} results`}</span></div>
+      <div class="list-heading"><h2 id="results-heading" tabindex="-1">Transactions</h2><span class="result-count">${state.loading ? 'Loading…' : `${state.pageData?.total ?? 0} results`}</span></div>
       <div class="activity-list">${activityContent}</div>
       ${!state.loading && !state.error && state.pageData && state.pageData.total > 0 ? `<nav class="pagination" aria-label="Activity pages">
         <button class="secondary" type="button" data-action="previous" ${state.pageData.page <= 1 ? 'disabled' : ''}>Previous</button>
@@ -156,6 +172,11 @@ export function mountActivityApp(options: AppOptions = {}): void {
         <button class="secondary" type="button" data-action="next" ${state.pageData.page >= state.pageData.pageCount ? 'disabled' : ''}>Next</button>
       </nav>` : ''}
     </section>`;
+    if (!state.loading && !state.error && state.pageData) {
+      announce(`Activity updated. ${state.pageData.total} transactions found.`);
+    } else if (!state.loading && state.error) {
+      announce(state.error);
+    }
     if (!state.loading && state.restoreFocus) {
       const target = appRoot.querySelector<HTMLElement>(state.restoreFocus);
       const usable = target && !(target instanceof HTMLButtonElement && target.disabled);
@@ -272,6 +293,15 @@ export function mountActivityApp(options: AppOptions = {}): void {
     renderRoute();
   }
 
+  function captureDraft(event: Event): void {
+    const form = event.target instanceof Element ? event.target.closest('form') : null;
+    if (!(form instanceof HTMLFormElement) || form.id !== 'activity-filters') return;
+    const data = new FormData(form);
+    state.draft = Object.fromEntries([...data.entries()].map(([key, value]) => [key, String(value)]));
+  }
+  appRoot.addEventListener('input', captureDraft);
+  appRoot.addEventListener('change', captureDraft);
+
   appRoot.addEventListener('submit', (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || form.id !== 'activity-filters') return;
@@ -284,6 +314,7 @@ export function mountActivityApp(options: AppOptions = {}): void {
       status: (String(data.get('status') || '') || undefined) as ActivityFilters['status'],
       merchant: String(data.get('merchant') || '') || undefined,
     };
+    state.draft = null;
     state.page = 1;
     state.validation = '';
     state.restoreFocus = 'button[type="submit"]';
@@ -298,6 +329,7 @@ export function mountActivityApp(options: AppOptions = {}): void {
       startSession();
     } else if (action === 'clear-filters') {
       state.filters = {};
+      state.draft = null;
       state.page = 1;
       state.validation = '';
       state.restoreFocus = '[data-action="clear-filters"]';

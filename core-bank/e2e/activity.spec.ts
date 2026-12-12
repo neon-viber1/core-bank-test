@@ -145,3 +145,27 @@ test('keeps keyboard focus on a sensible control after filtering and paging', as
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Clear filters' })).toBeFocused();
 });
+
+test('keeps typed but unapplied filter values when paging', async ({ page }) => {
+  await startDemo(page);
+  await page.getByLabel('Merchant, counterparty or description').fill('Coffee');
+  await page.getByLabel('From date').fill('2026-01-03');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await expect(page.getByLabel('Merchant, counterparty or description')).toHaveValue('Coffee');
+  await expect(page.getByLabel('From date')).toHaveValue('2026-01-03');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByLabel('Merchant, counterparty or description')).toHaveValue('');
+});
+
+test('announces results through a persistent live region outside the re-rendered page', async ({ page }) => {
+  await startDemo(page);
+  const live = page.locator('div.visually-hidden[role="status"]');
+  await expect(live).toHaveCount(1);
+  await expect(live).toContainText('13 transactions found');
+  const handle = await live.elementHandle();
+  await applyCombinedFilter(page);
+  await expect(live).toContainText('2 transactions found');
+  expect(await handle?.evaluate((node) => node.isConnected)).toBe(true);
+  expect(await handle?.evaluate((node) => node.closest('main') === null)).toBe(true);
+});
