@@ -116,6 +116,26 @@ function selectPage(page: 'accounts' | 'transfer'): void {
   }
 }
 
+const AVAILABLE_MINOR = 250000;
+const FEE_MINOR = 50;
+
+/** Parses a typed euro amount into whole minor units; null when not a plain amount with at most two decimals. */
+function parseAmountMinor(raw: string): number | null {
+  const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(raw.trim());
+  if (!match) return null;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
+
+function validateAmountMinor(raw: string, minor: number | null): string | null {
+  if (minor === null && raw.trim() === '') return 'Enter a transfer amount greater than €0.00.';
+  if (minor === null) return 'Enter an amount in euros with at most two decimal places, such as 25.00.';
+  if (minor < 1) return 'Enter a transfer amount greater than €0.00.';
+  if (minor + FEE_MINOR > AVAILABLE_MINOR) {
+    return 'Insufficient funds: the amount plus the €0.50 fee must be €2,500.00 or less.';
+  }
+  return null;
+}
+
 signInForm.addEventListener('submit', (event) => {
   event.preventDefault();
   if (signInForm.getAttribute('aria-busy') === 'true') return;
@@ -179,14 +199,10 @@ window.addEventListener('resize', updateNavigationVisibility);
 
 transferForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  const amount = Number(amountInput.value);
-  if (!Number.isFinite(amount) || amount < 0.01 || amount > 2500) {
-    setFieldError(
-      amountInput,
-      amountError,
-      amount > 2500 ? 'Enter an amount of €2,500.00 or less.' : 'Enter a transfer amount greater than €0.00.',
-      'amount-hint',
-    );
+  const minor = parseAmountMinor(amountInput.value);
+  const amountMessage = validateAmountMinor(amountInput.value, minor);
+  if (amountMessage || minor === null) {
+    setFieldError(amountInput, amountError, amountMessage ?? 'Enter a transfer amount greater than €0.00.', 'amount-hint');
     return;
   }
 
@@ -195,7 +211,7 @@ transferForm.addEventListener('submit', (event) => {
   const formattedAmount = new Intl.NumberFormat('en-IE', {
     style: 'currency',
     currency: 'EUR',
-  }).format(amount);
+  }).format(minor / 100);
 
   document.getElementById('review-source')!.textContent = 'Checking · •••• 0042';
   document.getElementById('review-beneficiary')!.textContent = beneficiary;

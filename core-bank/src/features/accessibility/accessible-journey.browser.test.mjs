@@ -357,6 +357,17 @@ async function runKeyboardJourney(width, reducedMotion, captureScreenshots) {
     assert.equal(await client.evaluate("document.getElementById('amount-error').getAttribute('role')"), 'alert');
     assert.match(await client.evaluate("document.getElementById('transfer-amount').getAttribute('aria-describedby')"), /amount-error/);
 
+    for (const [typed, pattern] of [['2500', /insufficient funds/i], ['1.005', /two decimal/i], ['2499.51', /insufficient funds/i]]) {
+      await client.evaluate("document.getElementById('transfer-amount').value = ''");
+      await client.type(typed);
+      await tab(client);
+      await tab(client);
+      await activateButton(client);
+      assert.equal(await client.evaluate('document.activeElement.id'), 'transfer-amount');
+      assert.match(await client.evaluate("document.getElementById('amount-error').textContent"), pattern);
+      assert.equal(await client.evaluate("document.getElementById('review-panel').hidden"), true);
+    }
+    await client.evaluate("document.getElementById('transfer-amount').value = ''");
     await client.type('25');
     await tab(client);
     await tab(client);
