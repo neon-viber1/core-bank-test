@@ -126,3 +126,22 @@ test('harness server only serves built files from dist', async ({ request }) => 
   }
   expect((await request.get('/dist/features/activity/styles.css')).status()).toBe(200);
 });
+
+test('keeps keyboard focus on a sensible control after filtering and paging', async ({ page }) => {
+  await startDemo(page);
+  await page.getByRole('button', { name: 'Next' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  // Next is now disabled, so focus moves to the results heading rather than the page body.
+  await expect(page.getByRole('heading', { name: 'Transactions' })).toBeFocused();
+  await page.getByRole('button', { name: 'Previous' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Page 1 of 2')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Transactions' })).toBeFocused();
+  await page.getByRole('button', { name: 'Apply filters' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Apply filters' })).toBeFocused();
+  await page.getByRole('button', { name: 'Clear filters' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Clear filters' })).toBeFocused();
+});

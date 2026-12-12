@@ -22,6 +22,7 @@ type AppState = {
   pageData: ReturnType<ReturnType<typeof createActivityAdapter>['list']> | null;
   error: string;
   validation: string;
+  restoreFocus: string | null;
 };
 
 const statusOrder = ['posted', 'pending', 'failed', 'reversed', 'scheduled', 'cancelled'] as const;
@@ -70,6 +71,7 @@ export function mountActivityApp(options: AppOptions = {}): void {
     pageData: null,
     error: '',
     validation: '',
+    restoreFocus: null,
   };
 
   function customerName(): string {
@@ -146,7 +148,7 @@ export function mountActivityApp(options: AppOptions = {}): void {
       <div class="filter-actions"><button type="submit">Apply filters</button><button class="secondary" type="button" data-action="clear-filters">Clear filters</button></div>
     </form>
     <section class="panel" aria-labelledby="results-heading">
-      <div class="list-heading"><h2 id="results-heading">Transactions</h2><span class="result-count">${state.loading ? 'Loading…' : `${state.pageData?.total ?? 0} results`}</span></div>
+      <div class="list-heading"><h2 id="results-heading" tabindex="-1">Transactions</h2><span class="result-count" role="status">${state.loading ? 'Loading…' : `${state.pageData?.total ?? 0} results`}</span></div>
       <div class="activity-list">${activityContent}</div>
       ${!state.loading && !state.error && state.pageData && state.pageData.total > 0 ? `<nav class="pagination" aria-label="Activity pages">
         <button class="secondary" type="button" data-action="previous" ${state.pageData.page <= 1 ? 'disabled' : ''}>Previous</button>
@@ -154,6 +156,12 @@ export function mountActivityApp(options: AppOptions = {}): void {
         <button class="secondary" type="button" data-action="next" ${state.pageData.page >= state.pageData.pageCount ? 'disabled' : ''}>Next</button>
       </nav>` : ''}
     </section>`;
+    if (!state.loading && state.restoreFocus) {
+      const target = appRoot.querySelector<HTMLElement>(state.restoreFocus);
+      const usable = target && !(target instanceof HTMLButtonElement && target.disabled);
+      (usable ? target : appRoot.querySelector<HTMLElement>('#results-heading'))?.focus();
+      state.restoreFocus = null;
+    }
   }
 
   function renderReceipt(transaction: ActivityTransaction | null): void {
@@ -278,6 +286,7 @@ export function mountActivityApp(options: AppOptions = {}): void {
     };
     state.page = 1;
     state.validation = '';
+    state.restoreFocus = 'button[type="submit"]';
     void refreshActivity();
   });
 
@@ -291,14 +300,17 @@ export function mountActivityApp(options: AppOptions = {}): void {
       state.filters = {};
       state.page = 1;
       state.validation = '';
+      state.restoreFocus = '[data-action="clear-filters"]';
       void refreshActivity();
     } else if (action === 'retry-receipt') {
       renderRoute();
     } else if (action === 'retry') {
+      state.restoreFocus = '[data-action="retry"]';
       void refreshActivity();
     } else if (action === 'next' || action === 'previous') {
       const pageCount = state.pageData?.pageCount ?? 1;
       state.page = Math.min(pageCount, Math.max(1, state.page + (action === 'next' ? 1 : -1)));
+      state.restoreFocus = `[data-action="${action}"]`;
       void refreshActivity();
     } else {
       const link = target.closest<HTMLAnchorElement>('a[href^="/activity"]');
