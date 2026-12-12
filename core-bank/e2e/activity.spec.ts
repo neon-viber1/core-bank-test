@@ -82,8 +82,8 @@ test('handles missing receipts and expired sessions on a protected deep link', a
   await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeFocused();
 });
 
-test('captures filtered activity and a receipt on desktop and mobile', async ({ page }) => {
-  const artifactDirectory = '/state/artifacts';
+test('captures filtered activity and a receipt on desktop and mobile', async ({ page }, testInfo) => {
+  const artifactDirectory = process.env.SCREENSHOT_DIR ?? testInfo.outputPath('screenshots');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await startDemo(page);
   await applyCombinedFilter(page);
