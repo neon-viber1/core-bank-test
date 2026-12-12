@@ -81,9 +81,9 @@ export function createActivityAdapter(
           return [];
         }
 
-        const status = activityStatuses.includes(entry.status as ActivityStatus)
-          ? (entry.status as ActivityStatus)
-          : 'posted';
+        // Entries with a missing or unrecognised status are excluded rather than shown as settled.
+        if (!activityStatuses.includes(entry.status as ActivityStatus)) return [];
+        const status = entry.status as ActivityStatus;
         const createdAt = Date.parse(entry.createdAt);
         if (!Number.isFinite(createdAt)) return [];
 

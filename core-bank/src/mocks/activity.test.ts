@@ -139,3 +139,15 @@ test('authorizes stored, unexpired customer sessions and hides other customers o
   store.sessions.push(operations);
   assert.throws(() => adapter.list(operations), ActivityAccessError);
 });
+
+test('excludes entries with a missing or unrecognised status instead of showing them as posted', () => {
+  const { adapter, session, store } = createFixture();
+  const base = { postingGroupId: 'group-odd', accountId: 'acct-checking-01', amount: { minor: -100, currency: 'EUR' as const }, merchant: 'Odd Shop', description: 'Odd', createdAt: '2026-01-15T12:00:00.000Z' };
+  (store.ledgerEntries as unknown[]).push(
+    { ...base, id: 'txn-odd-missing' },
+    { ...base, id: 'txn-odd-typo', status: 'postd' },
+  );
+  assert.equal(adapter.list(session, {}).total, 13);
+  assert.equal(adapter.getReceipt(session, 'txn-odd-missing'), null);
+  assert.equal(adapter.getReceipt(session, 'txn-odd-typo'), null);
+});
