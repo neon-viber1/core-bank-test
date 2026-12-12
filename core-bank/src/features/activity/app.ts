@@ -233,6 +233,7 @@ export function mountActivityApp(options: AppOptions = {}): void {
         renderAccessDenied();
       } else if (error instanceof ActivityValidationError) {
         state.validation = error.message;
+        state.pageData = null;
         renderList();
       } else {
         renderError('We could not load activity. Try again.');

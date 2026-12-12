@@ -55,6 +55,9 @@ test('validates date ranges and supports keyboard focus on filters and receipts'
   await page.getByLabel('To date').fill('2026-01-10');
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(page.getByRole('alert')).toContainText('start date must be on or before');
+  await expect(page.getByRole('navigation', { name: 'Activity pages' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Coffee Shop' })).toHaveCount(0);
+  await expect(page.locator('.result-count')).toHaveText('0 results');
 
   await page.getByLabel('From date').fill('');
   await page.getByLabel('To date').fill('');
@@ -97,4 +100,11 @@ test('captures filtered activity and a receipt on desktop and mobile', async ({ 
   await page.screenshot({ path: `${artifactDirectory}/core-bank-activity-mobile.png`, fullPage: true });
   await page.getByRole('link', { name: 'Coffee Shop' }).first().click();
   await page.screenshot({ path: `${artifactDirectory}/core-bank-receipt-mobile.png`, fullPage: true });
+});
+
+test('harness server answers malformed URLs with 400 and stays up', async ({ request }) => {
+  const bad = await request.get('/activity/%E0%A4%A');
+  expect(bad.status()).toBe(400);
+  const ok = await request.get('/activity');
+  expect(ok.status()).toBe(200);
 });
