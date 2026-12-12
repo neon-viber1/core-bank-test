@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   createFreshStore,
   createRepository,
+  getRepository,
   type Money,
   resetStore,
 } from './index.ts';
@@ -80,36 +81,35 @@ test('creates deterministic independent fixture graphs', () => {
   assert.notStrictEqual(first.getStore().accounts[0], second.getStore().accounts[0]);
 
   first.getStore().accounts[0]!.currentBalance.minor = 1;
+  assert.equal(first.getStore().accounts[0]!.currentBalance.minor, 250_000);
   assert.equal(second.getStore().accounts[0]!.currentBalance.minor, 250_000);
+  assert.equal('createSession' in first, false);
+  assert.equal('advanceTime' in getRepository(), false);
+  assert.equal(Object.isFrozen(getRepository()), true);
 });
 
 test('reset replaces nested data, discards sessions and restores the original fixture', () => {
   const repository = createRepository();
   const baseline = createFreshStore();
+  const session = repository.authenticate('customer-ray-01', '246810');
   const mutated = repository.getStore();
 
   mutated.accounts[0]!.currentBalance.minor = 1;
   mutated.ledgerEntries[0]!.amount.minor = 1;
   mutated.beneficiaries[0]!.name = 'Changed beneficiary';
-  mutated.sessions.push({
-    customerId: 'customer-ray-01',
-    role: 'customer',
-    expiresAt: '2026-01-15T11:00:00.000Z',
-  });
+  assert.deepEqual(mutated.sessions, []);
+  assert.equal(repository.isActiveSession(session), true);
 
   const reset = repository.reset();
   assert.deepEqual(reset, baseline);
   assert.notStrictEqual(reset, mutated);
   assert.notStrictEqual(reset.accounts[0], mutated.accounts[0]);
   assert.equal(reset.sessions.length, 0);
+  assert.equal(repository.isActiveSession(session), false);
   assert.deepEqual(repository.reset(), baseline);
 
   const firstSingletonReset = resetStore();
-  firstSingletonReset.sessions.push({
-    customerId: 'customer-ray-01',
-    role: 'customer',
-    expiresAt: '2026-01-15T11:00:00.000Z',
-  });
+  firstSingletonReset.sessions.push(session);
   assert.deepEqual(resetStore(), baseline);
 });
 

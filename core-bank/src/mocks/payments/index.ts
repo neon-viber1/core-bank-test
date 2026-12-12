@@ -6,6 +6,7 @@ import type {
   PaymentStatus,
 } from '../repository/index.ts';
 import { getRepository } from '../repository/index.ts';
+import { getRepositoryAccess } from '../repository/internal.ts';
 
 export type PaymentSubmission = {
   sourceAccountId: string;
@@ -38,7 +39,69 @@ export class PaymentError extends Error {
 
 const clearingAccountId = 'acct-clearing-eur';
 
+function dataProperties(
+  value: unknown,
+  required: string[],
+  optional: string[] = [],
+): Record<string, unknown> | undefined {
+  try {
+    if (!value || typeof value !== 'object') return undefined;
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return undefined;
+    const allowed = new Set([...required, ...optional]);
+    const keys = Reflect.ownKeys(value);
+    if (keys.some((key) => typeof key !== 'string' || !allowed.has(key))) return undefined;
+    const properties: Record<string, unknown> = {};
+    for (const key of keys as string[]) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+        return undefined;
+      }
+      properties[key] = descriptor.value;
+    }
+    if (required.some((key) => !Object.hasOwn(properties, key))) return undefined;
+    return properties;
+  } catch {
+    return undefined;
+  }
+}
+
+function ownDataValue(value: unknown, property: string): unknown {
+  try {
+    if (!value || typeof value !== 'object') return undefined;
+    const descriptor = Object.getOwnPropertyDescriptor(value, property);
+    return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function normalizedSubmission(value: unknown): PaymentSubmission | undefined {
+  const properties = dataProperties(
+    value,
+    ['sourceAccountId', 'beneficiaryId', 'amount', 'idempotencyKey'],
+    ['scheduledFor'],
+  );
+  if (!properties) return undefined;
+  const amount = dataProperties(properties.amount, ['minor', 'currency']);
+  if (!amount) return undefined;
+  return {
+    sourceAccountId: properties.sourceAccountId as string,
+    beneficiaryId: properties.beneficiaryId as string,
+    amount: {
+      minor: amount.minor as number,
+      currency: amount.currency as 'EUR',
+    },
+    idempotencyKey: properties.idempotencyKey as string,
+    ...(Object.hasOwn(properties, 'scheduledFor')
+      ? { scheduledFor: properties.scheduledFor as string }
+      : {}),
+  };
+}
+
 export function createPaymentService(repository: MockRepository = getRepository()) {
+  const repositoryAccess = getRepositoryAccess(repository);
+  const getMutableStore = repositoryAccess.getMutableStore;
   function authorize(session: DemoSession): void {
     if (!session || typeof session !== 'object') {
       throw new PaymentError('unauthorized', 'An active customer session is required');
@@ -48,20 +111,9 @@ export function createPaymentService(repository: MockRepository = getRepository(
     }
   }
 
-  function authorizeOperations(session: DemoSession): void {
-    if (!session || typeof session !== 'object') {
-      throw new PaymentError('unauthorized', 'An active operations session is required');
-    }
-    if (session.role !== 'operations' || !repository.isActiveSession(session)) {
-      throw new PaymentError('unauthorized', 'An active operations session is required');
-    }
-  }
-
   function ownedPayment(session: DemoSession, paymentId: string): Payment {
     authorize(session);
-    const payment = repository
-      .getStore()
-      .payments.find(
+    const payment = getMutableStore().payments.find(
         (candidate) => candidate.id === paymentId && candidate.customerId === session.customerId,
       );
     if (!payment) {
@@ -86,9 +138,7 @@ export function createPaymentService(repository: MockRepository = getRepository(
   }
 
   function accountForPayment(payment: Payment): Account {
-    const account = repository
-      .getStore()
-      .accounts.find((candidate) => candidate.id === payment.sourceAccountId);
+    const account = getMutableStore().accounts.find((candidate) => candidate.id === payment.sourceAccountId);
     if (!account) {
       throw new PaymentError('invalid_payment', 'Payment source account is unavailable');
     }
@@ -105,7 +155,7 @@ export function createPaymentService(repository: MockRepository = getRepository(
   }
 
   function applyPosting(payment: Payment, reverse = false): void {
-    const store = repository.getStore();
+    const store = getMutableStore();
     const account = accountForPayment(payment);
     const amount = payment.amount.minor;
     const balanceDelta = reverse ? amount : -amount;
@@ -192,15 +242,7 @@ export function createPaymentService(repository: MockRepository = getRepository(
   }
 
   function validateSubmission(session: DemoSession, submission: PaymentSubmission): void {
-    const store = repository.getStore();
-    if (
-      !submission ||
-      typeof submission !== 'object' ||
-      !submission.amount ||
-      typeof submission.amount !== 'object'
-    ) {
-      throw new PaymentError('invalid_payment', 'Payment details are invalid');
-    }
+    const store = getMutableStore();
     const account = store.accounts.find(
       (candidate) =>
         candidate.id === submission.sourceAccountId && candidate.customerId === session.customerId,
@@ -222,7 +264,7 @@ export function createPaymentService(repository: MockRepository = getRepository(
     }
   }
 
-  function samePayload(payment: Payment, submission: PaymentSubmission, scheduledFor?: string): boolean {
+  function samePayload(payment: Payment, submission: PaymentSubmission): boolean {
     try {
       return (
         payment.sourceAccountId === submission.sourceAccountId &&
@@ -238,32 +280,32 @@ export function createPaymentService(repository: MockRepository = getRepository(
 
   function submit(session: DemoSession, submission: PaymentSubmission): Payment {
     authorize(session);
-    if (
-      !submission ||
-      typeof submission !== 'object' ||
-      typeof submission.idempotencyKey !== 'string' ||
-      submission.idempotencyKey.trim().length === 0
-    ) {
+    const idempotencyKey = ownDataValue(submission, 'idempotencyKey');
+    if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length === 0) {
       throw new PaymentError('invalid_payment', 'Payment details are invalid');
     }
-    const store = repository.getStore();
+    const store = getMutableStore();
     const prior = store.payments.find(
       (payment) =>
         payment.customerId === session.customerId &&
-        payment.idempotencyKey === submission.idempotencyKey,
+        payment.idempotencyKey === idempotencyKey,
     );
+    const safeSubmission = normalizedSubmission(submission);
     if (prior) {
-      if (!samePayload(prior, submission)) {
+      if (!safeSubmission || !samePayload(prior, safeSubmission)) {
         throw new PaymentError('idempotency_conflict', 'Idempotency key was used for another payment');
       }
       return structuredClone(prior);
     }
 
-    validateSubmission(session, submission);
-    const scheduledFor = canonicalScheduledFor(submission.scheduledFor);
-    const account = store.accounts.find((candidate) => candidate.id === submission.sourceAccountId)!;
+    if (!safeSubmission) {
+      throw new PaymentError('invalid_payment', 'Payment details are invalid');
+    }
+    validateSubmission(session, safeSubmission);
+    const scheduledFor = canonicalScheduledFor(safeSubmission.scheduledFor);
+    const account = store.accounts.find((candidate) => candidate.id === safeSubmission.sourceAccountId)!;
     const isScheduled = scheduledFor !== undefined && Date.parse(scheduledFor) > Date.parse(repository.getNow());
-    if (!isScheduled && account.availableBalance.minor < submission.amount.minor) {
+    if (!isScheduled && account.availableBalance.minor < safeSubmission.amount.minor) {
       throw new PaymentError('insufficient_funds', 'Available balance is too low for this payment');
     }
     const id = `payment-${String(store.payments.length + 1).padStart(4, '0')}`;
@@ -272,9 +314,9 @@ export function createPaymentService(repository: MockRepository = getRepository(
       id,
       customerId: session.customerId,
       sourceAccountId: account.id,
-      beneficiaryId: submission.beneficiaryId,
-      amount: { ...submission.amount },
-      idempotencyKey: submission.idempotencyKey,
+      beneficiaryId: safeSubmission.beneficiaryId,
+      amount: { minor: safeSubmission.amount.minor, currency: safeSubmission.amount.currency },
+      idempotencyKey,
       status,
       ...(scheduledFor !== undefined ? { scheduledFor } : {}),
       history: [{ status, at: repository.getNow(), description: 'Payment created' }],
@@ -293,17 +335,17 @@ export function createPaymentService(repository: MockRepository = getRepository(
 
   function listPayments(session: DemoSession): Payment[] {
     authorize(session);
-    return repository
-      .getStore()
+    return getMutableStore()
       .payments.filter((payment) => payment.customerId === session.customerId)
       .map((payment) => structuredClone(payment));
   }
 
   function processDuePayments(session: DemoSession): number {
-    authorizeOperations(session);
+    authorize(session);
     const now = Date.parse(repository.getNow());
     let processed = 0;
-    for (const payment of repository.getStore().payments) {
+    for (const payment of getMutableStore().payments) {
+      if (payment.customerId !== session.customerId) continue;
       if (payment.status !== 'scheduled' || Date.parse(payment.scheduledFor!) > now) continue;
       const account = accountForPayment(payment);
       if (account.availableBalance.minor < payment.amount.minor) {
@@ -356,7 +398,6 @@ export function createPaymentService(repository: MockRepository = getRepository(
   }
 
   return {
-    advanceTime: repository.advanceTime,
     cancel,
     getNow: repository.getNow,
     getPayment,

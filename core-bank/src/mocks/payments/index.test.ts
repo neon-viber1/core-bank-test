@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPaymentService, PaymentError } from './index.ts';
-import { createRepository, getRepository, resetStore } from '../repository/index.ts';
+import { createFreshStore, createRepository, getRepository, resetStore } from '../repository/index.ts';
 
 const startingBalance = 250_000;
 const transfer = {
@@ -11,20 +11,11 @@ const transfer = {
   idempotencyKey: 'transfer-25-eur',
 };
 
-function setup() {
-  const repository = createRepository();
+function setup(initialStore = createFreshStore()) {
+  const repository = createRepository(initialStore);
   const service = createPaymentService(repository);
-  const session = repository.createSession(
-    'customer-ray-01',
-    'customer',
-    '2026-01-15T12:00:00.000Z',
-  );
-  const operationsSession = repository.createSession(
-    'user-operations-01',
-    'operations',
-    '2026-01-15T12:00:00.000Z',
-  );
-  return { repository, service, session, operationsSession };
+  const session = repository.authenticate('customer-ray-01', '246810');
+  return { repository, service, session };
 }
 
 function expectPaymentError(code: PaymentError['code']) {
@@ -48,7 +39,7 @@ test('immediate payments begin pending and idempotent retries reserve funds once
   assert.deepEqual(duplicate.history, first.history);
   assert.equal(account.availableBalance.minor, startingBalance - 2_500);
   assert.equal(account.currentBalance.minor, startingBalance);
-  assert.equal(repository.getStore().payments.length, 1);
+  assert.equal(service.listPayments(session).length, 1);
   assert.equal(service.listPayments(session).length, 1);
 });
 
@@ -79,6 +70,35 @@ test('invalid changed retries conflict before amount or beneficiary validation',
     assert.throws(() => service.submit(session, retry), expectPaymentError('idempotency_conflict'));
     assert.deepEqual(repository.getStore(), before);
   }
+  const functionValuedExtra = {
+    ...transfer,
+    amount: Object.assign({ minor: 2_500, currency: 'EUR' as const }, { metadata: () => 'invalid' }),
+  };
+  assert.throws(
+    () => service.submit(session, functionValuedExtra),
+    expectPaymentError('idempotency_conflict'),
+  );
+  assert.deepEqual(repository.getStore(), before);
+});
+
+test('function-valued amount properties are rejected before reservation and storage', () => {
+  const { repository, service, session } = setup();
+  const invalidSubmission = {
+    ...transfer,
+    amount: Object.assign({ minor: 2_500, currency: 'EUR' as const }, { metadata: () => 'not cloneable' }),
+  };
+
+  assert.throws(
+    () => service.submit(session, invalidSubmission),
+    expectPaymentError('invalid_payment'),
+  );
+  assert.equal(repository.getStore().accounts[0]?.availableBalance.minor, startingBalance);
+  assert.deepEqual(service.listPayments(session), []);
+  assert.deepEqual(service.listPayments(session), []);
+
+  const valid = service.submit(session, transfer);
+  assert.equal(service.submit(session, transfer).id, valid.id);
+  assert.equal(service.listPayments(session).length, 1);
 });
 
 test('a repeated already-due scheduled request remains idempotent', () => {
@@ -92,7 +112,7 @@ test('a repeated already-due scheduled request remains idempotent', () => {
 
   assert.equal(first.status, 'pending');
   assert.equal(retry.id, first.id);
-  assert.equal(repository.getStore().payments.length, 1);
+  assert.equal(service.listPayments(session).length, 1);
   assert.equal(repository.getStore().accounts[0]?.availableBalance.minor, startingBalance - 2_500);
 });
 
@@ -126,41 +146,39 @@ test('scheduled timestamps reject sub-millisecond precision and invalid calendar
 });
 
 test('scheduled payment remains scheduled before due and becomes pending at the exact due instant', () => {
-  const { repository, service, session, operationsSession } = setup();
+  const { repository, service, session } = setup();
   const dueAt = '2026-01-15T10:01:00.000Z';
   const payment = service.submit(session, { ...transfer, scheduledFor: dueAt });
-  const account = repository.getStore().accounts[0]!;
-
   assert.equal(payment.status, 'scheduled');
-  assert.equal(account.availableBalance.minor, startingBalance);
-  service.advanceTime(59_999);
-  assert.equal(service.processDuePayments(operationsSession), 0);
+  assert.equal(repository.getStore().accounts[0]?.availableBalance.minor, startingBalance);
+  repository.advanceTime(59_999);
+  assert.equal(service.processDuePayments(session), 0);
   assert.equal(service.getPayment(session, payment.id).status, 'scheduled');
-  service.advanceTime(1);
-  assert.equal(service.processDuePayments(operationsSession), 1);
+  repository.advanceTime(1);
+  assert.equal(service.processDuePayments(session), 1);
   assert.equal(service.getPayment(session, payment.id).status, 'pending');
-  assert.equal(account.availableBalance.minor, startingBalance - 2_500);
+  assert.equal(repository.getStore().accounts[0]?.availableBalance.minor, startingBalance - 2_500);
   const historyLength = service.getPayment(session, payment.id).history.length;
-  assert.equal(service.processDuePayments(operationsSession), 0);
+  assert.equal(service.processDuePayments(session), 0);
   assert.equal(service.getPayment(session, payment.id).history.length, historyLength);
 });
 
 test('processing just after the due instant also makes a scheduled payment pending', () => {
-  const { service, session, operationsSession } = setup();
+  const { repository, service, session } = setup();
   const payment = service.submit(session, {
     ...transfer,
     scheduledFor: '2026-01-15T10:01:00.000Z',
   });
-  service.advanceTime(60_001);
+  repository.advanceTime(60_001);
 
-  assert.equal(service.processDuePayments(operationsSession), 1);
+  assert.equal(service.processDuePayments(session), 1);
   assert.equal(service.getPayment(session, payment.id).status, 'pending');
 });
 
 test('a scheduled payment submitted at or after its due instant starts pending', () => {
   for (const elapsed of [60_000, 60_001]) {
-    const { service, session } = setup();
-    service.advanceTime(elapsed);
+    const { repository, service, session } = setup();
+    repository.advanceTime(elapsed);
     const payment = service.submit(session, {
       ...transfer,
       idempotencyKey: `due-${elapsed}`,
@@ -171,21 +189,19 @@ test('a scheduled payment submitted at or after its due instant starts pending',
 });
 
 test('posting appends balanced ledger entries and reversal appends compensating entries', () => {
-  const { repository, service, session, operationsSession } = setup();
+  const { repository, service, session } = setup();
   const payment = service.submit(session, transfer);
   const posted = service.settle(session, payment.id, 'posted');
-  const account = repository.getStore().accounts[0]!;
-
   assert.equal(posted.status, 'posted');
-  assert.equal(account.currentBalance.minor, startingBalance - 2_500);
-  assert.equal(account.availableBalance.minor, startingBalance - 2_500);
+  assert.equal(repository.getStore().accounts[0]?.currentBalance.minor, startingBalance - 2_500);
+  assert.equal(repository.getStore().accounts[0]?.availableBalance.minor, startingBalance - 2_500);
   assert.deepEqual(paymentLedgerGroups(repository, payment.id).map(({ amount }) => amount.minor), [-2_500, 2_500]);
   assert.equal(paymentLedgerGroups(repository, payment.id).reduce((sum, entry) => sum + entry.amount.minor, 0), 0);
 
   const reversed = service.reverse(session, payment.id);
   assert.equal(reversed.status, 'reversed');
-  assert.equal(account.currentBalance.minor, startingBalance);
-  assert.equal(account.availableBalance.minor, startingBalance);
+  assert.equal(repository.getStore().accounts[0]?.currentBalance.minor, startingBalance);
+  assert.equal(repository.getStore().accounts[0]?.availableBalance.minor, startingBalance);
   assert.deepEqual(paymentLedgerGroups(repository, payment.id).map(({ amount }) => amount.minor), [
     -2_500,
     2_500,
@@ -239,15 +255,16 @@ test('cancellation releases pending funds and cannot cancel after posting', () =
 });
 
 test('scheduled payment fails at due time when funds are no longer available', () => {
-  const { repository, service, session, operationsSession } = setup();
+  const initialStore = createFreshStore();
+  initialStore.accounts[0]!.availableBalance.minor = 1_000;
+  const { repository, service, session } = setup(initialStore);
   const payment = service.submit(session, {
     ...transfer,
     scheduledFor: '2026-01-15T10:01:00.000Z',
   });
-  repository.getStore().accounts[0]!.availableBalance.minor = 1_000;
-  service.advanceTime(60_000);
+  repository.advanceTime(60_000);
 
-  assert.equal(service.processDuePayments(operationsSession), 1);
+  assert.equal(service.processDuePayments(session), 1);
   const failed = service.getPayment(session, payment.id);
   assert.equal(failed.status, 'failed');
   assert.equal(repository.getStore().accounts[0]?.availableBalance.minor, 1_000);
@@ -267,30 +284,32 @@ test('insufficient immediate funds and insufficient posting leave balances and l
   );
   assert.deepEqual(repository.getStore(), before);
 
-  const payment = service.submit(session, transfer);
-  repository.getStore().accounts[0]!.currentBalance.minor = 1_000;
-  const ledgerBefore = structuredClone(repository.getStore().ledgerEntries);
-  const failedAtPost = service.settle(session, payment.id, 'posted');
+  const lowBalanceStore = createFreshStore();
+  lowBalanceStore.accounts[0]!.currentBalance.minor = 1_000;
+  const lowBalanceSetup = setup(lowBalanceStore);
+  const { repository: lowBalanceRepository, service: lowBalanceService, session: lowBalanceSession } = lowBalanceSetup;
+  const payment = lowBalanceService.submit(lowBalanceSession, {
+    ...transfer,
+    idempotencyKey: 'post-insufficient',
+  });
+  const ledgerBefore = structuredClone(lowBalanceRepository.getStore().ledgerEntries);
+  const failedAtPost = lowBalanceService.settle(lowBalanceSession, payment.id, 'posted');
   assert.equal(failedAtPost.status, 'failed');
-  assert.equal(repository.getStore().accounts[0]?.availableBalance.minor, startingBalance);
-  assert.deepEqual(repository.getStore().ledgerEntries, ledgerBefore);
+  assert.equal(lowBalanceRepository.getStore().accounts[0]?.availableBalance.minor, startingBalance);
+  assert.deepEqual(lowBalanceRepository.getStore().ledgerEntries, ledgerBefore);
 });
 
 test('owner-only reads and mutations reject other, expired and reset-cleared sessions', () => {
   const { repository, service, session } = setup();
   const payment = service.submit(session, transfer);
-  const other = repository.createSession(
-    'customer-mara-02',
-    'customer',
-    '2026-01-15T12:00:00.000Z',
-  );
+  const other = repository.authenticate('customer-mara-02', '135790');
   const before = structuredClone(repository.getStore());
 
   assert.throws(() => service.getPayment(other, payment.id), expectPaymentError('not_found'));
   assert.throws(() => service.cancel(other, payment.id), expectPaymentError('not_found'));
   assert.deepEqual(repository.getStore(), before);
 
-  service.advanceTime(2 * 60 * 60 * 1000);
+  repository.advanceTime(2 * 60 * 60 * 1000);
   const expiredSnapshot = structuredClone(repository.getStore());
   assert.throws(() => service.getPayment(session, payment.id), expectPaymentError('unauthorized'));
   assert.throws(() => service.cancel(session, payment.id), expectPaymentError('unauthorized'));
@@ -304,44 +323,43 @@ test('owner-only reads and mutations reject other, expired and reset-cleared ses
 });
 
 test('session identity prevents fabricated, mutated, reset-revived and scheduler sessions', () => {
-  const { repository, service, session, operationsSession } = setup();
+  const { repository, service, session } = setup();
   const payment = service.submit(session, transfer);
   const fabricated = { ...session };
   const before = structuredClone(repository.getStore());
   assert.throws(() => service.getPayment(fabricated, payment.id), expectPaymentError('unauthorized'));
   assert.throws(() => service.processDuePayments(fabricated), expectPaymentError('unauthorized'));
-  assert.throws(() => service.processDuePayments(session), expectPaymentError('unauthorized'));
+  assert.throws(() => service.processDuePayments(undefined as never), expectPaymentError('unauthorized'));
   assert.equal(service.listPayments(session).length, 1);
-  assert.throws(() => service.listPayments(operationsSession), expectPaymentError('unauthorized'));
+  assert.throws(
+    () => service.listPayments({ customerId: 'user-operations-01', role: 'operations', expiresAt: session.expiresAt }),
+    expectPaymentError('unauthorized'),
+  );
   assert.deepEqual(repository.getStore(), before);
 
   repository.reset();
-  const replacementSession = repository.createSession(
-    'customer-ray-01', 'customer', '2026-01-15T12:00:00.000Z',
-  );
+  const replacementSession = repository.authenticate('customer-ray-01', '246810');
   assert.throws(() => service.listPayments(session), expectPaymentError('unauthorized'));
   assert.equal(service.listPayments(replacementSession).length, 0);
 
   repository.revokeSession(replacementSession);
-  const reissuedSession = repository.createSession(
-    'customer-ray-01', 'customer', '2026-01-15T12:00:00.000Z',
-  );
+  const reissuedSession = repository.authenticate('customer-ray-01', '246810');
   assert.throws(() => service.listPayments(replacementSession), expectPaymentError('unauthorized'));
   assert.equal(service.listPayments(reissuedSession).length, 0);
 });
 
-test('session issuance rejects normalized invalid dates and sub-millisecond expiry', () => {
-  const { repository } = setup();
-  for (const expiresAt of [
-    '2026-02-30T12:00:00.000Z',
-    '2026-01-15T12:00:00.0001Z',
-  ]) {
-    assert.throws(
-      () => repository.createSession('customer-ray-01', 'customer', expiresAt),
-      RangeError,
-    );
-  }
-  assert.equal(repository.getStore().sessions.length, 2);
+test('authentication requires valid demo credentials and public snapshots do not expose sessions or payments', () => {
+  const { repository, service } = setup();
+  assert.throws(() => repository.authenticate('customer-ray-01', 'wrong-code'), /credentials are invalid/);
+  const session = repository.authenticate('customer-ray-01', '246810');
+  const payment = service.submit(session, transfer);
+  const snapshot = repository.getStore();
+  assert.deepEqual(snapshot.sessions, []);
+  assert.deepEqual(snapshot.payments, []);
+  snapshot.accounts[0]!.availableBalance.minor = 0;
+  snapshot.payments.push(payment);
+  assert.equal(service.getPayment(session, payment.id).status, 'pending');
+  assert.equal(repository.getStore().accounts[0]?.availableBalance.minor, startingBalance - 2_500);
 });
 
 test('reset restores clock, fixture, sessions and stable ordered transition timestamps', () => {
@@ -357,11 +375,7 @@ test('reset restores clock, fixture, sessions and stable ordered transition time
   ]);
 
   repository.reset();
-  const resetSession = repository.createSession(
-    'customer-ray-01',
-    'customer',
-    '2026-01-15T12:00:00.000Z',
-  );
+  const resetSession = repository.authenticate('customer-ray-01', '246810');
   const recreated = service.submit(resetSession, transfer);
   service.settle(resetSession, recreated.id, 'posted');
   service.reverse(resetSession, recreated.id);
@@ -370,27 +384,48 @@ test('reset restores clock, fixture, sessions and stable ordered transition time
 });
 
 test('clock rejects backwards, fractional and unsafe advances without changing time', () => {
-  const { service } = setup();
+  const { repository, service } = setup();
   const initial = service.getNow();
   for (const milliseconds of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, 8_640_000_000_000_000]) {
-    assert.throws(() => service.advanceTime(milliseconds), RangeError);
+    assert.throws(() => repository.advanceTime(milliseconds), RangeError);
     assert.equal(service.getNow(), initial);
   }
 });
 
-test('default service shares the resettable default repository clock and fixtures', () => {
+test('default service does not expose clock control and reset revokes authenticated sessions', () => {
   resetStore();
   const repository = getRepository();
   const service = createPaymentService();
-  const session = repository.createSession(
-    'customer-ray-01',
-    'customer',
-    '2026-01-15T12:00:00.000Z',
-  );
-  service.advanceTime(1_000);
-  assert.equal(service.getNow(), '2026-01-15T10:00:01.000Z');
+  const session = repository.authenticate('customer-ray-01', '246810');
+  assert.equal('advanceTime' in service, false);
+  assert.equal('advanceTime' in repository, false);
   resetStore();
   assert.equal(service.getNow(), '2026-01-15T10:00:00.000Z');
   assert.throws(() => service.listPayments(session), expectPaymentError('unauthorized'));
   assert.equal(repository.getStore().sessions.length, 0);
+});
+
+test('unauthenticated and customer-scoped due processing cannot disclose or process other owners payments', () => {
+  const { repository, service, session: raySession } = setup();
+  const maraSession = repository.authenticate('customer-mara-02', '135790');
+  const rayPayment = service.submit(raySession, {
+    ...transfer,
+    idempotencyKey: 'ray-due',
+    scheduledFor: '2026-01-15T10:01:00.000Z',
+  });
+  const maraPayment = service.submit(maraSession, {
+    sourceAccountId: 'acct-checking-02',
+    beneficiaryId: 'beneficiary-mara-01',
+    amount: { minor: 2_500, currency: 'EUR' },
+    idempotencyKey: 'mara-due',
+    scheduledFor: '2026-01-15T10:01:00.000Z',
+  });
+  repository.advanceTime(60_000);
+  const before = structuredClone(repository.getStore());
+  assert.throws(() => service.processDuePayments(undefined as never), expectPaymentError('unauthorized'));
+  assert.deepEqual(repository.getStore(), before);
+  assert.equal(service.processDuePayments(raySession), 1);
+  assert.equal(service.getPayment(raySession, rayPayment.id).status, 'pending');
+  assert.equal(service.getPayment(maraSession, maraPayment.id).status, 'scheduled');
+  assert.throws(() => service.getPayment(raySession, maraPayment.id), expectPaymentError('not_found'));
 });

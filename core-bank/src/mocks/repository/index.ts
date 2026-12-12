@@ -1,3 +1,5 @@
+import { registerRepositoryAccess } from './internal.ts';
+
 export type Money = {
   minor: number;
   currency: 'EUR';
@@ -177,80 +179,104 @@ export function createFreshStore(): RepositoryStore {
 }
 
 export type MockRepository = {
-  createSession: (customerId: string, role: DemoSession['role'], expiresAt: string) => DemoSession;
+  authenticate: (customerId: string, oneTimeCode: string) => DemoSession;
   getStore: () => RepositoryStore;
   getNow: () => string;
   isActiveSession: (session: DemoSession) => boolean;
   revokeSession: (session: DemoSession) => void;
-  advanceTime: (milliseconds: number) => string;
   reset: () => RepositoryStore;
 };
 
-export function createRepository(): MockRepository {
-  let store = createFreshStore();
+export type TestMockRepository = MockRepository & {
+  advanceTime: (milliseconds: number) => string;
+};
+
+const demoOneTimeCodes: Record<string, string> = {
+  'customer-ray-01': '246810',
+  'customer-mara-02': '135790',
+};
+const sessionLifetimeMilliseconds = 30 * 60 * 1000;
+
+function createRepositoryWithAccess(
+  initialStore: RepositoryStore,
+  exposeClockControl: boolean,
+): MockRepository | TestMockRepository {
+  let store = structuredClone(initialStore);
+  const resetState = structuredClone(initialStore);
   let currentTime = Date.parse(fixtureTimestamp);
   let issuedSessions = new WeakSet<DemoSession>();
 
-  function createSession(
-    customerId: string,
-    role: DemoSession['role'],
-    expiresAt: string,
-  ): DemoSession {
-    const isKnownUser =
-      role === 'customer'
-        ? store.customers.some((customer) => customer.id === customerId)
-        : store.operationsUsers.some((user) => user.id === customerId);
-    const expiry = Date.parse(expiresAt);
-    if (
-      !isKnownUser ||
-      !Number.isFinite(expiry) ||
-      new Date(expiry).toISOString() !== expiresAt ||
-      expiry <= currentTime
-    ) {
-      throw new RangeError('Session identity or expiry is invalid');
-    }
-    const session = Object.freeze({ customerId, role, expiresAt });
-    issuedSessions.add(session);
-    store.sessions.push(session);
-    return session;
+  function getSnapshot(): RepositoryStore {
+    const snapshot = structuredClone(store);
+    snapshot.sessions = [];
+    snapshot.payments = [];
+    return snapshot;
   }
 
-  return {
-    createSession,
-    getStore: () => store,
+  function advanceTime(milliseconds: number): string {
+    if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) {
+      throw new RangeError('Clock advancement must be a non-negative safe integer');
+    }
+    const nextTime = currentTime + milliseconds;
+    if (!Number.isSafeInteger(nextTime) || nextTime > 8_640_000_000_000_000) {
+      throw new RangeError('Clock advancement exceeds the supported range');
+    }
+    currentTime = nextTime;
+    return new Date(currentTime).toISOString();
+  }
+
+  const repository = {
+    authenticate: (customerId: string, oneTimeCode: string) => {
+      const isKnownCustomer = store.customers.some((customer) => customer.id === customerId);
+      if (!isKnownCustomer || demoOneTimeCodes[customerId] !== oneTimeCode) {
+        throw new Error('Demo sign-in credentials are invalid');
+      }
+      const session: DemoSession = Object.freeze({
+        customerId,
+        role: 'customer',
+        expiresAt: new Date(currentTime + sessionLifetimeMilliseconds).toISOString(),
+      });
+      issuedSessions.add(session);
+      store.sessions.push(session);
+      return session;
+    },
+    getStore: getSnapshot,
     getNow: () => new Date(currentTime).toISOString(),
-    isActiveSession: (session) =>
+    isActiveSession: (session: DemoSession) =>
       Boolean(
         session &&
         issuedSessions.has(session) &&
         store.sessions.includes(session) &&
         Date.parse(session.expiresAt) > currentTime,
       ),
-    revokeSession: (session) => {
+    revokeSession: (session: DemoSession) => {
       issuedSessions.delete(session);
       store.sessions = store.sessions.filter((activeSession) => activeSession !== session);
     },
-    advanceTime: (milliseconds) => {
-      if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) {
-        throw new RangeError('Clock advancement must be a non-negative safe integer');
-      }
-      const nextTime = currentTime + milliseconds;
-      if (!Number.isSafeInteger(nextTime) || nextTime > 8_640_000_000_000_000) {
-        throw new RangeError('Clock advancement exceeds the supported range');
-      }
-      currentTime = nextTime;
-      return new Date(currentTime).toISOString();
-    },
     reset: () => {
-      store = createFreshStore();
+      store = structuredClone(resetState);
       currentTime = Date.parse(fixtureTimestamp);
       issuedSessions = new WeakSet<DemoSession>();
-      return store;
+      return getSnapshot();
     },
   };
+
+  const exposedRepository = exposeClockControl
+    ? Object.assign(repository, { advanceTime })
+    : repository;
+
+  registerRepositoryAccess(exposedRepository, {
+    getMutableStore: () => store,
+    advanceTime,
+  });
+  return Object.freeze(exposedRepository);
 }
 
-const defaultRepository = createRepository();
+export function createRepository(initialStore: RepositoryStore = createFreshStore()): TestMockRepository {
+  return createRepositoryWithAccess(initialStore, true) as TestMockRepository;
+}
+
+const defaultRepository = createRepositoryWithAccess(createFreshStore(), false) as MockRepository;
 
 export function getRepository(): MockRepository {
   return defaultRepository;

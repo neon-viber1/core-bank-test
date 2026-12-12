@@ -24,6 +24,7 @@ export function mountPaymentHistory(root: HTMLElement, options: PaymentHistoryOp
     if (displayedAlert) {
       const alert = document.createElement('p');
       alert.setAttribute('role', 'alert');
+      alert.tabIndex = -1;
       alert.textContent = displayedAlert;
       content.append(alert);
     }
@@ -42,6 +43,7 @@ export function mountPaymentHistory(root: HTMLElement, options: PaymentHistoryOp
       const status = document.createElement('p');
       status.className = 'payment-history__status';
       status.setAttribute('role', 'status');
+      status.tabIndex = -1;
       status.textContent = `Status: ${payment.status}`;
       const amount = document.createElement('p');
       amount.textContent = `Amount: €${(payment.amount.minor / 100).toFixed(2)}`;
@@ -72,9 +74,12 @@ export function mountPaymentHistory(root: HTMLElement, options: PaymentHistoryOp
           try {
             options.cancelPayment(payment.id);
             render();
-            root.querySelector('h1')?.focus();
+            root.querySelector<HTMLElement>('h1')?.focus();
           } catch {
             render('The payment could not be cancelled. Its latest status is shown below.');
+            const refreshedStatus = root.querySelector<HTMLElement>('[role="status"]');
+            if (refreshedStatus) refreshedStatus.focus();
+            else root.querySelector<HTMLElement>('[role="alert"]')?.focus();
           }
         });
         article.append(cancelButton);

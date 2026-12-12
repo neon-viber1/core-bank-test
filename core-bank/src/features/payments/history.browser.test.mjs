@@ -58,7 +58,7 @@ test('payment history cancellation works by keyboard at desktop and mobile sizes
 
       const repository = createRepository();
       const service = createPaymentService(repository);
-      const session = repository.createSession('customer-ray-01', 'customer', '2026-01-15T12:00:00.000Z');
+      const session = repository.authenticate('customer-ray-01', '246810');
       service.submit(session, {
         sourceAccountId: 'acct-checking-01',
         beneficiaryId: 'beneficiary-ray-01',
@@ -67,7 +67,11 @@ test('payment history cancellation works by keyboard at desktop and mobile sizes
       });
       mountPaymentHistory(document.querySelector('#payment-history'), {
         getPayments: () => service.listPayments(session),
-        cancelPayment: (paymentId) => service.cancel(session, paymentId),
+        cancelPayment: (paymentId) => {
+          if (location.search.includes('post-on-cancel')) service.settle(session, paymentId, 'posted');
+          if (location.search.includes('expire-on-cancel')) repository.advanceTime(30 * 60 * 1000);
+          return service.cancel(session, paymentId);
+        },
       });
       window.appReady = true;
     </script>
@@ -143,6 +147,28 @@ test('payment history cancellation works by keyboard at desktop and mobile sizes
         path: path.join(screenshotDirectory, 'payment-cancelled-mobile.png'),
         fullPage: true,
       });
+    }
+
+    for (const scenario of ['post-on-cancel', 'expire-on-cancel']) {
+      const stalePage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      await stalePage.goto(`${url}?${scenario}`);
+      await stalePage.waitForFunction(() => window.appReady === true);
+      await stalePage.keyboard.press('Tab');
+      await stalePage.keyboard.press('Enter');
+      if (scenario === 'post-on-cancel') {
+        await stalePage.getByText('Status: posted').waitFor();
+        assert.equal(await stalePage.evaluate(() => document.activeElement?.getAttribute('role')), 'status');
+      } else {
+        await stalePage.getByRole('alert').waitFor();
+        assert.equal(await stalePage.evaluate(() => document.activeElement?.getAttribute('role')), 'alert');
+      }
+      if (screenshotDirectory) {
+        await stalePage.screenshot({
+          path: path.join(screenshotDirectory, `payment-${scenario}.png`),
+          fullPage: true,
+        });
+      }
+      await stalePage.close();
     }
   } finally {
     await browser?.close();

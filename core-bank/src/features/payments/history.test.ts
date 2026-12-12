@@ -13,6 +13,7 @@ class FakeElement {
   dateTime = '';
   tabIndex = 0;
   focused = false;
+  tabIndex = 0;
   textContent = '';
   readonly tagName: string;
 
@@ -41,6 +42,16 @@ class FakeElement {
   }
 
   querySelector(selector: string): FakeElement | null {
+    if (selector.startsWith('[') && selector.endsWith(']')) {
+      const [name, value] = selector.slice(1, -1).split('=');
+      const expected = value?.replaceAll('"', '');
+      for (const child of this.children) {
+        if (child.attributes.get(name!) === expected) return child;
+        const descendant = child.querySelector(selector);
+        if (descendant) return descendant;
+      }
+      return null;
+    }
     const expectedTag = selector.toUpperCase();
     for (const child of this.children) {
       if (child.tagName.toUpperCase() === expectedTag) return child;
@@ -139,6 +150,7 @@ test('failed cancellation refreshes a payment that posted after rendering', () =
     assert.equal(root.findAll((element) => element.textContent === 'Status: posted').length, 1);
     assert.equal(button(root), undefined);
     assert.match(alert(root)?.textContent ?? '', /latest status is shown/);
+    assert.equal(root.findAll((element) => element.textContent === 'Status: posted')[0]?.focused, true);
   });
 });
 
@@ -161,6 +173,7 @@ test('expired session feedback replaces stale payment controls', () => {
 
     assert.match(alert(root)?.textContent ?? '', /session may have expired/);
     assert.equal(button(root), undefined);
+    assert.equal(alert(root)?.focused, true);
   });
 });
 
