@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: allows owned reads and mutations but denies cross-customer IDs before handling
+ok 1 - allows owned reads and mutations but denies cross-customer IDs before handling
+  ---
+  duration_ms: 3.21552
+  type: 'test'
+  ...
+# Subtest: filters customer collections using each stored resource owner
+ok 2 - filters customer collections using each stored resource owner
+  ---
+  duration_ms: 0.714217
+  type: 'test'
+  ...
+# Subtest: denies customer access to operations reads and permits an operations session
+ok 3 - denies customer access to operations reads and permits an operations session
+  ---
+  duration_ms: 0.520355
+  type: 'test'
+  ...
+# Subtest: returns unauthenticated for missing, malformed, expired, signed-out and reset sessions
+ok 4 - returns unauthenticated for missing, malformed, expired, signed-out and reset sessions
+  ---
+  duration_ms: 1.358879
+  type: 'test'
+  ...
+# Subtest: fails closed when the session source or clock cannot be resolved
+ok 5 - fails closed when the session source or clock cannot be resolved
+  ---
+  duration_ms: 0.45266
+  type: 'test'
+  ...
+# Subtest: re-reads the simulated session source and evaluates expiration on every request
+ok 6 - re-reads the simulated session source and evaluates expiration on every request
+  ---
+  duration_ms: 0.555227
+  type: 'test'
+  ...
+# Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 7 - seeds two customers, three masked customer accounts, beneficiaries and operations
+  ---
+  duration_ms: 2.453177
+  type: 'test'
+  ...
+# Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 8 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+  ---
+  duration_ms: 2.07604
+  type: 'test'
+  ...
+# Subtest: creates deterministic independent fixture graphs
+ok 9 - creates deterministic independent fixture graphs
+  ---
+  duration_ms: 0.944586
+  type: 'test'
+  ...
+# Subtest: reset replaces nested data, discards sessions and restores the original fixture
+ok 10 - reset replaces nested data, discards sessions and restores the original fixture
+  ---
+  duration_ms: 1.277597
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 328.103592

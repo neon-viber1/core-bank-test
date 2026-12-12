@@ -1,0 +1,13 @@
+Reran `node --experimental-strip-types --test` on the repository and authorization tests: 10 of 10 passed. Earlier in this task, strict `tsc --noEmit` and `git diff --check` passed. The compiled contract was exercised in headless Chromium at desktop and mobile sizes. It returned own access 200, cross-customer denial 403, customer operations denial 403 and missing-session 401. Screenshots were saved. No pnpm scripts or lint configuration exist in this checkout.
+
+1. Run the available focused pnpm test commands for the authorization contract, mock adapters and protected routes, including own versus cross-customer IDs, denied mutations without side effects, customer versus operations roles, and direct deep links.
+passed: `node --experimental-strip-types --test src/mocks/repository/index.test.ts src/auth/authorization.test.ts` run again: 10 tests, 10 pass, 0 fail. They cover own and cross-customer reads and mutations, denied mutations with no side effects, collection filtering, customer versus operations roles, and session lifecycle. There are no routes, so the protected-resource and operations request helpers are tested directly. There is no package.json, so no pnpm test command exists.
+
+2. Run the available core-bank/ type-check, lint and relevant existing test scripts using the repository's documented pnpm commands; record any missing scaffold or commands rather than claiming they passed.
+passed: Strict `tsc --noEmit` on the changed modules passed (Node 22, TypeScript 5.9.3), and `git diff --check` passed. The repository has no package.json, pnpm scripts, lint configuration or CI workflow, so no pnpm type-check or lint command could be run. Not claiming those passed.
+
+3. For any runnable frontend route changes, run the route tests and exercise unauthenticated and access-denied states with keyboard navigation in headless Chromium at desktop and mobile sizes; capture screenshots as local review artifacts. Report if the supplied checkout lacks a runnable frontend.
+passed: The checkout has no runnable frontend or routes. Instead, I ran a headless Chromium review harness against the compiled authorization contract at desktop and mobile viewports. It asserted own access 200, cross-customer denial 403, customer operations denial 403 and missing-session 401 (see core-bank-auth-browser.log). Screenshots are attached. Route tests and keyboard navigation of real routes were not possible because no routes exist.
+
+Frontend verification: captured
+The checkout has no application frontend or routes. Desktop and mobile screenshots come from a headless Chromium harness that exercises the compiled authorization contract and shows the 401 and 403 responses. They are not screenshots of an existing product screen.
