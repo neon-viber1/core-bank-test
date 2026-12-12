@@ -52,6 +52,8 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
   const values: TransferValues = { sourceAccountId: '', beneficiaryId: '', amount: '', reference: '' };
   let activePayload: TransferPayload | undefined;
   let activeKey: string | undefined;
+  let attempt = 0;
+  let submitting = false;
   let lastOutcome: 'success' | 'timeout_once' | 'insufficient_funds' | 'session_expired' | 'access_denied' = 'success';
   let quote: Awaited<ReturnType<typeof adapter.quote>> = {
     fee: { minor: 0, currency: 'EUR' },
@@ -168,17 +170,24 @@ export function mountTransferJourney(container: HTMLElement, { session, store = 
   }
 
   async function confirmTransfer(event: Event): Promise<void> {
-    if (!isCurrentMount()) return;
+    if (!isCurrentMount() || submitting) return;
+    if (!activeKey || !activePayload) return;
     const button = event.currentTarget as HTMLButtonElement;
     button.disabled = true;
     button.textContent = 'Confirming…';
-    if (!activeKey || !activePayload) return;
+    content!.querySelector<HTMLButtonElement>('#edit-transfer')?.setAttribute('disabled', '');
+    const token = ++attempt;
+    submitting = true;
+    const submitted = { idempotencyKey: activeKey, payload: activePayload, outcome: lastOutcome };
+    const isCurrentAttempt = () => isCurrentMount() && token === attempt && activeKey === submitted.idempotencyKey && activePayload === submitted.payload;
     try {
-      const receipt = await adapter.submit({ session, idempotencyKey: activeKey, payload: activePayload, outcome: lastOutcome });
-      if (!isCurrentMount()) return;
+      const receipt = await adapter.submit({ session, ...submitted });
+      submitting = false;
+      if (!isCurrentAttempt()) return;
       renderReceipt(receipt);
     } catch (error) {
-      if (!isCurrentMount()) return;
+      submitting = false;
+      if (!isCurrentAttempt()) return;
       const message = error instanceof TransferError ? error.message : 'Something went wrong. Please try again.';
       void renderReview(message);
     }
