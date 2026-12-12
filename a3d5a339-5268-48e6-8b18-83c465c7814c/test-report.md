@@ -1,0 +1,19 @@
+37 of 37 tests passed (`node --experimental-strip-types --test`, 0 skipped). The new stale-attempt test fails when the attempt check is weakened to the mount check alone. The new remount test and the adapter test fail when the store-scoped state is removed. Strict `tsc` 5.9.3 on Node 22.24.0 is clean. The Chromium 156 journey passed at 1440×1000 and 390×844 (`transfer-review-round5-browser.log`). The first stale-attempt test version passed even with the guard removed, so I strengthened it to watch DOM mutations. One earlier browser run failed only because I had moved the dev server to another port. It passed after I reran it on the default port. No pnpm, lint or CI configuration exists.
+
+1. Inspect the base-revision core-bank/ tree and available pnpm scripts and mock interfaces; record whether the foundation and a runnable transfer entry point exist.
+passed: The base revision has only the README and fixture repository and tests. It has no transfer entry point, app shell, package manifest, pnpm scripts, lint config or CI workflow. The feature adds a mount boundary and a local demo page.
+
+2. Run the relevant pnpm type-check, lint and focused transfer tests using the repository's available scripts. Test the €25.00 conversion, invalid and unsafe amounts, preserved values, review details and receipt focus.
+passed: Strict `tsc` is clean. 37 of 37 tests passed, covering €25.00 → {minor:2500,currency:'EUR'}, invalid and unsafe amounts, preserved values, review details and receipt focus. No pnpm or lint scripts exist.
+
+3. Run focused mock-interface tests for timeout followed by retry with the same key and payload, duplicate confirmation and a single debit, changed-payload key handling, insufficient funds, expired session and access denial. Use deterministic local mocks rather than live services.
+passed: Adapter tests passed for timeout retry with the same key and payload, duplicate confirmation reserving funds once, changed-payload conflict, insufficient funds, expired session and access denial. New: a second adapter on the same store replays a timed-out submit with no second debit and the next payment gets PAY-000002.
+
+4. Run the journey in headless Chromium at desktop and mobile widths, using the existing app or a disposable local harness. Check keyboard navigation, first-invalid-field focus, textual error and status announcements, receipt-heading focus and single-column mobile layout; capture review and receipt screenshots at both widths as artifacts.
+passed: The headless Chromium run passed at 1440×1000 and 390×844 (`transfer-review-round5-browser.log`). It checked keyboard use, first-invalid-field focus, text errors and status, receipt heading focus and the single-column mobile layout. The review and receipt screenshots at both widths are the `*-review3.png` files. The layout is unchanged this round.
+
+5. Review the diff to confirm all repository changes are confined to core-bank/ feature, mock and focused test files, and verify that the commit-message and PR-title artifacts are outside the repository.
+passed: The changes are confined to core-bank/src/features/transfers/ and core-bank/src/mocks/transfers/adapter.ts. commit-message.txt and pull-request-title.txt are in /state/artifacts, outside the repository. A stray `.vite` cache directory was removed.
+
+Frontend verification: captured
+I ran the transfer page in headless Chromium at desktop and mobile widths. The review and receipt screenshots show the fee and delivery estimate, the receipt, receipt-heading focus and the single-column mobile layout. The rendered layout is unchanged this round.
