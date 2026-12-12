@@ -2,189 +2,195 @@ TAP version 13
 # Subtest: history renders readable status and ordered timestamped transitions
 ok 1 - history renders readable status and ordered timestamped transitions
   ---
-  duration_ms: 9.395674
+  duration_ms: 5.474982
   type: 'test'
   ...
 # Subtest: failed cancellation refreshes a payment that posted after rendering
 ok 2 - failed cancellation refreshes a payment that posted after rendering
   ---
-  duration_ms: 1.625674
+  duration_ms: 1.206454
   type: 'test'
   ...
 # Subtest: expired session feedback replaces stale payment controls
 ok 3 - expired session feedback replaces stale payment controls
   ---
-  duration_ms: 1.683234
+  duration_ms: 1.300796
   type: 'test'
   ...
 # Subtest: an unavailable history is explained without rendering stale controls
 ok 4 - an unavailable history is explained without rendering stale controls
   ---
-  duration_ms: 0.531265
+  duration_ms: 0.570903
+  type: 'test'
+  ...
+# Subtest: failed cancellation of a later payment focuses that payment, not the first
+ok 5 - failed cancellation of a later payment focuses that payment, not the first
+  ---
+  duration_ms: 1.303695
   type: 'test'
   ...
 # Subtest: immediate payments begin pending and idempotent retries reserve funds once
-ok 5 - immediate payments begin pending and idempotent retries reserve funds once
+ok 6 - immediate payments begin pending and idempotent retries reserve funds once
   ---
-  duration_ms: 6.730431
+  duration_ms: 8.863198
   type: 'test'
   ...
 # Subtest: a different payload under the same customer idempotency key conflicts atomically
-ok 6 - a different payload under the same customer idempotency key conflicts atomically
+ok 7 - a different payload under the same customer idempotency key conflicts atomically
   ---
-  duration_ms: 2.664508
+  duration_ms: 3.353158
   type: 'test'
   ...
 # Subtest: invalid changed retries conflict before amount or beneficiary validation
-ok 7 - invalid changed retries conflict before amount or beneficiary validation
+ok 8 - invalid changed retries conflict before amount or beneficiary validation
   ---
-  duration_ms: 2.859603
+  duration_ms: 3.454322
   type: 'test'
   ...
 # Subtest: function-valued amount properties are rejected before reservation and storage
-ok 8 - function-valued amount properties are rejected before reservation and storage
+ok 9 - function-valued amount properties are rejected before reservation and storage
   ---
-  duration_ms: 1.246281
+  duration_ms: 1.416026
   type: 'test'
   ...
 # Subtest: a repeated already-due scheduled request remains idempotent
-ok 9 - a repeated already-due scheduled request remains idempotent
+ok 10 - a repeated already-due scheduled request remains idempotent
   ---
-  duration_ms: 1.142217
+  duration_ms: 1.394029
   type: 'test'
   ...
 # Subtest: scheduled timestamps without an explicit timezone are rejected without mutation
-ok 10 - scheduled timestamps without an explicit timezone are rejected without mutation
+ok 11 - scheduled timestamps without an explicit timezone are rejected without mutation
   ---
-  duration_ms: 1.096421
+  duration_ms: 1.568094
   type: 'test'
   ...
 # Subtest: scheduled timestamps reject sub-millisecond precision and invalid calendar dates
-ok 11 - scheduled timestamps reject sub-millisecond precision and invalid calendar dates
+ok 12 - scheduled timestamps reject sub-millisecond precision and invalid calendar dates
   ---
-  duration_ms: 19.330668
+  duration_ms: 5.990923
   type: 'test'
   ...
 # Subtest: scheduled payment remains scheduled before due and becomes pending at the exact due instant
-ok 12 - scheduled payment remains scheduled before due and becomes pending at the exact due instant
+ok 13 - scheduled payment remains scheduled before due and becomes pending at the exact due instant
   ---
-  duration_ms: 4.210558
+  duration_ms: 1.892225
   type: 'test'
   ...
 # Subtest: processing just after the due instant also makes a scheduled payment pending
-ok 13 - processing just after the due instant also makes a scheduled payment pending
+ok 14 - processing just after the due instant also makes a scheduled payment pending
   ---
-  duration_ms: 4.015596
+  duration_ms: 1.902564
   type: 'test'
   ...
 # Subtest: a scheduled payment submitted at or after its due instant starts pending
-ok 14 - a scheduled payment submitted at or after its due instant starts pending
+ok 15 - a scheduled payment submitted at or after its due instant starts pending
   ---
-  duration_ms: 4.930657
+  duration_ms: 2.451582
   type: 'test'
   ...
 # Subtest: posting appends balanced ledger entries and reversal appends compensating entries
-ok 15 - posting appends balanced ledger entries and reversal appends compensating entries
+ok 16 - posting appends balanced ledger entries and reversal appends compensating entries
   ---
-  duration_ms: 3.915402
+  duration_ms: 3.669774
   type: 'test'
   ...
 # Subtest: failure releases a pending reservation and repeated settlement cannot append effects
-ok 16 - failure releases a pending reservation and repeated settlement cannot append effects
+ok 17 - failure releases a pending reservation and repeated settlement cannot append effects
   ---
-  duration_ms: 1.400018
+  duration_ms: 1.570418
   type: 'test'
   ...
 # Subtest: cancellation releases pending funds and cannot cancel after posting
-ok 17 - cancellation releases pending funds and cannot cancel after posting
+ok 18 - cancellation releases pending funds and cannot cancel after posting
   ---
-  duration_ms: 3.057121
+  duration_ms: 3.441343
   type: 'test'
   ...
 # Subtest: scheduled payment fails at due time when funds are no longer available
-ok 18 - scheduled payment fails at due time when funds are no longer available
+ok 19 - scheduled payment fails at due time when funds are no longer available
   ---
-  duration_ms: 1.184473
+  duration_ms: 1.245641
   type: 'test'
   ...
 # Subtest: insufficient immediate funds and insufficient posting leave balances and ledger atomic
-ok 19 - insufficient immediate funds and insufficient posting leave balances and ledger atomic
+ok 20 - insufficient immediate funds and insufficient posting leave balances and ledger atomic
   ---
-  duration_ms: 2.316792
+  duration_ms: 1.343048
   type: 'test'
   ...
 # Subtest: owner-only reads and mutations reject other, expired and reset-cleared sessions
-ok 20 - owner-only reads and mutations reject other, expired and reset-cleared sessions
+ok 21 - owner-only reads and mutations reject other, expired and reset-cleared sessions
   ---
-  duration_ms: 2.71568
+  duration_ms: 1.766491
   type: 'test'
   ...
 # Subtest: session identity prevents fabricated, mutated, reset-revived and scheduler sessions
-ok 21 - session identity prevents fabricated, mutated, reset-revived and scheduler sessions
+ok 22 - session identity prevents fabricated, mutated, reset-revived and scheduler sessions
   ---
-  duration_ms: 2.152683
+  duration_ms: 2.64066
   type: 'test'
   ...
 # Subtest: authentication requires valid demo credentials and public snapshots do not expose sessions or payments
-ok 22 - authentication requires valid demo credentials and public snapshots do not expose sessions or payments
+ok 23 - authentication requires valid demo credentials and public snapshots do not expose sessions or payments
   ---
-  duration_ms: 1.519218
+  duration_ms: 2.602238
   type: 'test'
   ...
 # Subtest: reset restores clock, fixture, sessions and stable ordered transition timestamps
-ok 23 - reset restores clock, fixture, sessions and stable ordered transition timestamps
+ok 24 - reset restores clock, fixture, sessions and stable ordered transition timestamps
   ---
-  duration_ms: 1.671082
+  duration_ms: 1.799473
   type: 'test'
   ...
 # Subtest: clock rejects backwards, fractional and unsafe advances without changing time
-ok 24 - clock rejects backwards, fractional and unsafe advances without changing time
+ok 25 - clock rejects backwards, fractional and unsafe advances without changing time
   ---
-  duration_ms: 0.772596
+  duration_ms: 0.734812
   type: 'test'
   ...
 # Subtest: default service does not expose clock control and reset revokes authenticated sessions
-ok 25 - default service does not expose clock control and reset revokes authenticated sessions
+ok 26 - default service does not expose clock control and reset revokes authenticated sessions
   ---
-  duration_ms: 1.039155
+  duration_ms: 0.727538
   type: 'test'
   ...
 # Subtest: unauthenticated and customer-scoped due processing cannot disclose or process other owners payments
-ok 26 - unauthenticated and customer-scoped due processing cannot disclose or process other owners payments
+ok 27 - unauthenticated and customer-scoped due processing cannot disclose or process other owners payments
   ---
-  duration_ms: 3.489622
+  duration_ms: 2.452748
   type: 'test'
   ...
 # Subtest: seeds two customers, three masked customer accounts, beneficiaries and operations
-ok 27 - seeds two customers, three masked customer accounts, beneficiaries and operations
+ok 28 - seeds two customers, three masked customer accounts, beneficiaries and operations
   ---
-  duration_ms: 2.660219
+  duration_ms: 1.861497
   type: 'test'
   ...
 # Subtest: uses safe EUR minor units, balanced posting groups and ledger-backed balances
-ok 28 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
+ok 29 - uses safe EUR minor units, balanced posting groups and ledger-backed balances
   ---
-  duration_ms: 2.135754
+  duration_ms: 1.794625
   type: 'test'
   ...
 # Subtest: creates deterministic independent fixture graphs
-ok 29 - creates deterministic independent fixture graphs
+ok 30 - creates deterministic independent fixture graphs
   ---
-  duration_ms: 5.999527
+  duration_ms: 3.759141
   type: 'test'
   ...
 # Subtest: reset replaces nested data, discards sessions and restores the original fixture
-ok 30 - reset replaces nested data, discards sessions and restores the original fixture
+ok 31 - reset replaces nested data, discards sessions and restores the original fixture
   ---
-  duration_ms: 2.759535
+  duration_ms: 2.355834
   type: 'test'
   ...
-1..30
-# tests 30
+1..31
+# tests 31
 # suites 0
-# pass 30
+# pass 31
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 450.290417
+# duration_ms 577.044648
