@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { createDemoSimulation, DemoAuthorizationError } from '../mocks/simulation/index.ts';
 import type { DemoSession } from '../mocks/repository/index.ts';
 import { signOutAndClearSession } from './session-actions.ts';

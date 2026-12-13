@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { mountDemoControlsPanel } from './panel.ts';
 import { createDemoSimulation } from '../../mocks/simulation/index.ts';
@@ -13,7 +13,7 @@ test('development panel selects scenarios and announces reset results accessibly
   mountDemoControlsPanel(root, simulation, true);
 
   const select = root.querySelector('#demo-scenario') as HTMLSelectElement | null;
-  const status = root.querySelector('[role="status"]') as HTMLElement | null;
+  const status = root.querySelector('.demo-status') as HTMLElement | null;
   const reset = root.querySelector('button') as HTMLButtonElement | null;
   assert.ok(select);
   assert.ok(status);

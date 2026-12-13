@@ -38,7 +38,6 @@ export function mountDemoControlsPanel(
 
   const status = document.createElement('p');
   status.className = 'demo-status';
-  status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
   status.textContent = `Active scenario: ${scenarioLabel(simulation.getScenario())}.`;
 

@@ -1,10 +1,13 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
-const productionBundle = await readFile(new URL('../dist/production.js', import.meta.url), 'utf8');
-const forbiddenControls = ['Demo controls', 'demo-scenario', 'selectScenario', 'Reset demo'];
-const leakedControls = forbiddenControls.filter((phrase) => productionBundle.includes(phrase));
+const assetsDirectory = new URL('../dist/assets/', import.meta.url);
+const files = (await readdir(assetsDirectory)).filter((name) => /\.(js|css)$/.test(name));
+const bundle = (await Promise.all(files.map((name) => readFile(join(assetsDirectory.pathname, name), 'utf8')))).join('\n');
+const forbiddenControls = ['Demo controls', 'demo-scenario', 'selectScenario', 'Reset demo', 'demo-panel'];
+const leakedControls = forbiddenControls.filter((phrase) => bundle.includes(phrase));
 
-if (!productionBundle.includes('Simulation')) {
+if (!bundle.includes('Simulation')) {
   throw new Error('The production build is missing the visible Simulation label.');
 }
 if (leakedControls.length > 0) {

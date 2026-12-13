@@ -3,20 +3,16 @@ import { createDemoSimulation } from '../mocks/simulation/index.ts';
 import { signOutAndClearSession } from './session-actions.ts';
 import type { DemoSession } from '../mocks/repository/index.ts';
 
-const simulation = createDemoSimulation({ development: true });
-const root = document.querySelector<HTMLElement>('#app');
+import './development.css';
 
-if (!root) throw new Error('The application root is missing.');
+const simulation = createDemoSimulation({ development: true });
+const root = document.createElement('div');
+root.className = 'dev-tools';
+document.body.append(root);
 
 root.innerHTML = `
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="Core Bank home">Core Bank</a>
-    <span class="environment-badge">Simulation</span>
-  </header>
-  <main class="page-layout">
-    <section id="customer-view" class="customer-view" aria-live="polite"></section>
-    <aside id="demo-controls" aria-label="Development tools"></aside>
-  </main>
+  <section id="customer-view" class="customer-view" aria-live="polite" aria-label="Development customer view"></section>
+  <aside id="demo-controls" aria-label="Development tools"></aside>
 `;
 
 const customerView = requireElement(root.querySelector<HTMLElement>('#customer-view'), 'customer view');
@@ -84,7 +80,7 @@ async function renderCustomerData(): Promise<void> {
           <p>${entries.length} synthetic ledger entries</p>
           <p>${beneficiaries.length} saved beneficiaries</p>
           <button id="test-rail" class="button button-primary" type="button">Test mock rail</button>
-          <p id="rail-result" class="demo-status" role="status" aria-live="polite"></p>
+          <p id="rail-result" class="demo-status" aria-live="polite"></p>
         </section>
         <button id="sign-out" class="text-button" type="button">Sign out</button>
       `;

@@ -1,49 +1,60 @@
-# Core Bank Mock Repository
+# Core Bank Simulation
 
-This folder contains a deterministic, in-memory fixture repository. It does not use external storage or connect to banking services.
+A standalone React and TypeScript shell for a fictional banking portal. All activity is simulated. Do not use real credentials or expect real banking or payment connections.
 
 ## Requirements
 
-- Node.js 22.6 or newer.
-- pnpm 9 or newer.
+- Node.js `^22.22.2`, `^24.15.0`, or `>=26.0.0` (the supported versions declared by the locked dependencies)
+- pnpm 9.14.2 or newer
 
-## Run the development simulation
+## Run locally
 
-From this folder, run:
+From this directory:
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local address printed by the development server. The **Simulation** label is always visible. The development-only **Demo controls** panel offers Normal, Empty data, Slow requests, Mock rail timeout and Mock rail failure. Choose Normal to return to regular fixture reads.
+Vite prints the local URL after the development server starts.
 
-Use **Reset demo** to restore the deterministic fixture set and clear all simulated sessions. Reset returns the panel to Normal; sign in again to create a fresh simulated session. Reset also cancels in-flight mock requests so stale work cannot update the reset simulation. The reset control is available only in the development build started with `pnpm dev`.
+## Demo controls (development only)
+
+The **Simulation** label is always visible. When the app runs under `pnpm dev` (the Vite development server), a **Demo controls** section appears below the shell. It offers Normal, Empty data, Slow requests, Mock rail timeout and Mock rail failure, one active at a time; choose Normal to return to regular fixture reads. Empty data hides collection results without deleting fixtures or bypassing session and ownership checks.
+
+**Reset demo** restores the deterministic fixture set, clears all simulated sessions, returns the scenario to Normal and cancels in-flight mock requests so stale work cannot update the reset simulation. Sign in again afterwards to create a fresh simulated session. Reset requires the development server: `pnpm build` and `pnpm preview` omit the controls and their scenario-changing entry points, and the build fails if they leak into the production bundle.
 
 ## Checks
-
-Run the focused tests, typecheck, lint and development/production builds with:
 
 ```sh
 pnpm test
 pnpm typecheck
 pnpm lint
+pnpm exec playwright install chromium
+pnpm test:e2e
 pnpm build
 ```
 
-The production build retains the Simulation label and omits the scenario panel and controls. `pnpm test:e2e` runs the keyboard and responsive browser walkthrough in headless Chromium; set `CHROMIUM_PATH` if the browser executable is not named `chromium`.
+`pnpm test:e2e` runs the shell checks in Chromium at desktop and mobile sizes. Playwright stores test output under the project-local `test-results/` directory; set `PLAYWRIGHT_OUTPUT_DIR` to use a different writable location.
+
+## Shared mock contracts
+
+The interfaces in `src/shared/contracts.ts` define future boundaries for authentication/session, accounts and activity, beneficiaries, transfers, operations audit and simulation reset. `Money` in `src/shared/money.ts` represents EUR using safe-integer minor units; use `createMoney` to validate values. Demo sessions carry a customer ID, role and expiry. Payment statuses are `scheduled`, `pending`, `posted`, `failed`, `cancelled` and `reversed`, with timestamped transitions.
+
+These interfaces do not implement authentication, feature adapters, transfer processing or payment behavior. Future adapters must authorize every request against the session and object owner; use atomic, append-only double-entry postings that sum to zero per currency; reduce available balance for pending outbound payments while changing current balance only on posting; and scope transfer idempotency keys by customer, returning a conflict for a different payload.
 
 ## Fixture repository
 
-`src/mocks/repository/index.ts` exports `getStore()` and `resetStore()` for the default in-memory repository, plus `createRepository()` for independent instances and `createFreshStore()` for a new fixture graph. Each reset replaces all nested fixture state and clears sessions. Callers must reacquire the store after reset.
+`src/mocks/repository/index.ts` provides a deterministic in-memory fixture repository. It includes two synthetic customers, three masked accounts, two beneficiaries, an operations user and seeded identifiers such as `acct-checking-01`. `resetStore()` restores the same fixture state and clears simulated sessions. The repository is a fixture store, not an authorization boundary: consumers must enforce session ownership and payment invariants before changing or exposing data.
+
+Use `getStore()` and `resetStore()` for the default repository, or `createRepository()` for an independent instance. A reset replaces the full nested fixture graph, so callers should reacquire the store afterward:
 
 ```ts
 import { getStore, resetStore } from './src/mocks/repository/index.ts';
 
 const store = getStore();
-// Use store only in the mock simulation.
 resetStore();
 const freshStore = getStore();
 ```
 
-This repository is a fixture store, not an authorization boundary. Customer-facing simulation reads go through `src/mocks/simulation/index.ts`, which checks the active simulated session and account ownership before applying a scenario. No scenario connects to a live banking or payment service.
+Customer-facing simulation reads go through `src/mocks/simulation/index.ts`, which checks the active simulated session and account ownership before applying a scenario. No scenario connects to a live banking or payment service. Run the application and its tests from `core-bank/` with the pnpm commands above.
