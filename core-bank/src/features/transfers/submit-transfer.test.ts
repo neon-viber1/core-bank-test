@@ -76,7 +76,7 @@ test('posts a €25.00 transfer once and reuses its reference for sequential ret
   assert.equal(store.accounts[0]!.availableBalance.minor, initialAvailable - 2_500);
   assert.equal(store.accounts[0]!.currentBalance.minor, initialCurrent - 2_500);
 
-  const postings = store.ledgerEntries.filter(({ postingGroupId }) => postingGroupId === `posting-${first.transfer.id}`);
+  const postings = store.ledgerEntries.filter(({ description }) => description.includes(first.transfer.reference));
   assert.equal(postings.length, 2);
   assert.equal(postings.reduce((total, entry) => total + entry.amount.minor, 0), 0);
   assert.equal(postings.every(({ status }) => status === 'posted'), true);
@@ -127,7 +127,7 @@ test('coalesces concurrent identical submissions for every rail outcome', async 
       outcome === 'success' ? 'posted' : outcome === 'timeout' ? 'pending' : 'failed',
     );
     assert.equal(
-      store.ledgerEntries.filter(({ postingGroupId }) => postingGroupId === `posting-${first.transfer.id}`).length,
+      store.ledgerEntries.filter(({ description }) => description.includes(first.transfer.reference)).length,
       outcome === 'success' ? 2 : 0,
     );
     assert.equal(
@@ -177,7 +177,7 @@ test('rejects a conflicting payload while the original submission is in flight',
   assert.equal(submissionCount, 1);
   assert.equal(store.accounts[0]!.availableBalance.minor, 247_500);
   assert.equal(store.accounts[0]!.currentBalance.minor, 247_500);
-  assert.equal(store.ledgerEntries.filter(({ postingGroupId }) => postingGroupId === `posting-${result.transfer.id}`).length, 2);
+  assert.equal(store.ledgerEntries.filter(({ description }) => description.includes(result.transfer.reference)).length, 2);
 });
 
 test('stores rail failure as a reusable result and releases the full reservation', async () => {
@@ -442,28 +442,24 @@ test('rejects insufficient available funds without overdraft or idempotency clai
   assert.equal(rail.getSubmissionCount(), 0);
 });
 
-test('does not overdraw current balance if available balance data is inconsistent', async () => {
-  const repository = createRepository();
+test('rejects amounts above the funded balance without claiming a key', async () => {
+  const repository = createRepository({ openingBalances: { 'acct-checking-01': 1_000 } });
   const store = repository.getStore();
   const session = createSession(repository);
   const rail = createMockTransferRail();
-  store.accounts[0]!.currentBalance.minor = 1_000;
-  store.accounts[0]!.availableBalance.minor = 2_000;
 
-  for (const minor of [500, 1_500]) {
-    await expectTransferError(
-      submitTransfer(
-        store,
-        rail,
-        createRequest(session, { amount: { minor, currency: 'EUR' } }),
-        { now: fixedNow },
-      ),
-      'insufficient_funds',
-    );
-  }
+  await expectTransferError(
+    submitTransfer(
+      store,
+      rail,
+      createRequest(session, { amount: { minor: 1_500, currency: 'EUR' } }),
+      { now: fixedNow },
+    ),
+    'insufficient_funds',
+  );
 
   assert.equal(store.accounts[0]!.currentBalance.minor, 1_000);
-  assert.equal(store.accounts[0]!.availableBalance.minor, 2_000);
+  assert.equal(store.accounts[0]!.availableBalance.minor, 1_000);
   assert.equal(store.transfers.length, 0);
   assert.equal(rail.getSubmissionCount(), 0);
 });

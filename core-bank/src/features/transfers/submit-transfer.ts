@@ -1,10 +1,13 @@
-import type {
-  DemoSession,
-  Money,
-  RepositoryStore,
-  Transfer,
-  TransferSnapshot,
-  TransferSubmissionPayload,
+import {
+  getRepositoryForStore,
+  LedgerError,
+  type DemoSession,
+  type MockRepository,
+  type Money,
+  type RepositoryStore,
+  type Transfer,
+  type TransferSnapshot,
+  type TransferSubmissionPayload,
 } from '../../mocks/repository/index.ts';
 import type {
   MockTransferRail,
@@ -46,7 +49,7 @@ type TransferSubmissionOptions = {
 };
 
 const pendingOperations = new WeakMap<
-  RepositoryStore,
+  MockRepository,
   Map<string, Promise<TransferSubmissionResult>>
 >();
 
@@ -58,6 +61,10 @@ export async function submitTransfer(
   request: TransferRequest,
   options: TransferSubmissionOptions = {},
 ): Promise<TransferSubmissionResult> {
+  const repository = getRepositoryForStore(store);
+  if (!repository) {
+    throw new Error('Transfers require a store obtained from a mock repository.');
+  }
   const now = options.now ?? (() => new Date());
   const timestamp = now().toISOString();
   const session = request?.session;
@@ -108,7 +115,7 @@ export async function submitTransfer(
     if (!samePayload(idempotencyRecord.payload, request)) {
       throw new TransferSubmissionError('conflict', 'This idempotency key was used for a different transfer.');
     }
-    const inFlight = pendingOperations.get(store)?.get(key);
+    const inFlight = pendingOperations.get(repository)?.get(key);
     if (inFlight) {
       const shared = await inFlight;
       return createSubmissionResult(shared.transfer, shared.reused);
@@ -117,20 +124,6 @@ export async function submitTransfer(
       throw new Error('Transfer idempotency record has no completed result.');
     }
     return createSubmissionResult(idempotencyRecord.result, true);
-  }
-
-  if (
-    account.currentBalance.currency !== 'EUR' ||
-    account.availableBalance.currency !== 'EUR' ||
-    !Number.isSafeInteger(account.currentBalance.minor) ||
-    !Number.isSafeInteger(account.availableBalance.minor) ||
-    account.currentBalance.minor < 0 ||
-    account.availableBalance.minor < 0 ||
-    account.availableBalance.minor > account.currentBalance.minor ||
-    account.availableBalance.minor < request.amount.minor ||
-    account.currentBalance.minor < request.amount.minor
-  ) {
-    throw new TransferSubmissionError('insufficient_funds', 'The source account has insufficient available funds.');
   }
 
   const transferNumber = store.transfers.length + 1;
@@ -149,10 +142,15 @@ export async function submitTransfer(
     statusHistory: [{ status: 'pending', createdAt: timestamp, detail: 'Transfer reserved for rail submission.' }],
   };
 
-  account.availableBalance = {
-    minor: account.availableBalance.minor - request.amount.minor,
-    currency: 'EUR',
-  };
+  let reservationId: string;
+  try {
+    reservationId = repository.reserve(account.id, transfer.amount).id;
+  } catch (error: unknown) {
+    if (error instanceof LedgerError && ['insufficient_funds', 'invalid_amount'].includes(error.code)) {
+      throw new TransferSubmissionError('insufficient_funds', 'The source account has insufficient available funds.');
+    }
+    throw error;
+  }
   store.transfers.push(createTransferSnapshot(transfer));
   const payload = Object.freeze({
     sourceAccountId: request.sourceAccountId,
@@ -178,7 +176,8 @@ export async function submitTransfer(
       result = await rail.submit(submission);
     } catch (error: unknown) {
       releaseReservation(
-        account,
+        repository,
+        reservationId,
         transfer,
         now().toISOString(),
         error instanceof Error ? error.message : 'The simulated rail failed unexpectedly.',
@@ -187,9 +186,9 @@ export async function submitTransfer(
     }
 
     if (result.outcome === 'success') {
-      postTransfer(store, account.id, transfer, now().toISOString());
+      postTransfer(repository, reservationId, account.id, transfer, now().toISOString());
     } else if (result.outcome === 'failure') {
-      releaseReservation(account, transfer, now().toISOString(), result.reason);
+      releaseReservation(repository, reservationId, transfer, now().toISOString(), result.reason);
     } else {
       transfer.statusHistory.push({
         status: 'pending',
@@ -200,10 +199,10 @@ export async function submitTransfer(
     return createSubmissionResult(persistTransferResult(store, transfer), false);
   });
 
-  let operations = pendingOperations.get(store);
+  let operations = pendingOperations.get(repository);
   if (!operations) {
     operations = new Map();
-    pendingOperations.set(store, operations);
+    pendingOperations.set(repository, operations);
   }
   operations.set(key, operation);
   const removeOperation = () => {
@@ -263,39 +262,21 @@ function persistTransferResult(store: RepositoryStore, transfer: Transfer): Tran
 }
 
 function postTransfer(
-  store: RepositoryStore,
+  repository: MockRepository,
+  reservationId: string,
   accountId: string,
   transfer: Transfer,
   timestamp: string,
 ): void {
-  const account = store.accounts.find(({ id }) => id === accountId);
-  if (!account) {
-    throw new Error('Reserved transfer account is missing from the repository.');
-  }
-
-  account.currentBalance = {
-    minor: account.currentBalance.minor - transfer.amount.minor,
-    currency: 'EUR',
-  };
-  const postingGroupId = `posting-${transfer.id}`;
-  store.ledgerEntries.push(
+  repository.post(
+    [
+      { accountId, amount: { minor: -transfer.amount.minor, currency: 'EUR' } },
+      { accountId: clearingAccountId, amount: { minor: transfer.amount.minor, currency: 'EUR' } },
+    ],
     {
-      id: `ledger-${transfer.id}`,
-      postingGroupId,
-      accountId,
-      amount: { minor: -transfer.amount.minor, currency: 'EUR' },
-      status: 'posted',
-      description: `Transfer to ${transfer.beneficiaryId}`,
-      createdAt: timestamp,
-    },
-    {
-      id: `ledger-clearing-${transfer.id}`,
-      postingGroupId,
-      accountId: clearingAccountId,
-      amount: { minor: transfer.amount.minor, currency: 'EUR' },
-      status: 'posted',
-      description: 'Transfer clearing',
-      createdAt: timestamp,
+      description: `Transfer ${transfer.reference} to ${transfer.beneficiaryId}`,
+      consumeReservationId: reservationId,
+      allowClearingAccount: true,
     },
   );
   transfer.status = 'posted';
@@ -303,15 +284,13 @@ function postTransfer(
 }
 
 function releaseReservation(
-  account: RepositoryStore['accounts'][number],
+  repository: MockRepository,
+  reservationId: string,
   transfer: Transfer,
   timestamp: string,
   detail: string,
 ): void {
-  account.availableBalance = {
-    minor: account.availableBalance.minor + transfer.amount.minor,
-    currency: 'EUR',
-  };
+  repository.release(reservationId);
   transfer.status = 'failed';
   transfer.statusHistory.push({ status: 'failed', createdAt: timestamp, detail });
 }

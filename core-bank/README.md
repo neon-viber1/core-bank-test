@@ -17,13 +17,41 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 
 `src/mocks/repository/index.ts` provides `getStore()`, `resetStore()`, `createRepository()` and `createFreshStore()`. Its deterministic fixtures contain two customers (including Ray Penber), three masked customer accounts, two beneficiaries, one operations user, seeded identifiers such as `acct-checking-01`, opening ledger entries, and no sessions. `resetStore()` replaces the nested fixture graph and clears sessions; callers must reacquire the store afterward. The store is a fixture helper, not an authorization boundary.
 
-```ts
-import { getStore, resetStore } from './src/mocks/repository/index.ts';
+The repository also exports shared `post()`, `reserve()`, `release()`, `getReservations()` and `reverse()` ledger operations for the default store; `createRepository()` returns an independent store with the same operations.
 
-const storeBeforeReset = getStore();
+```ts
+import { getStore, post, reserve, resetStore } from './src/mocks/repository/index.ts';
+
+const store = getStore();
+const hold = reserve('acct-checking-01', { minor: 2_500, currency: 'EUR' });
+post([
+  { accountId: 'acct-checking-01', amount: { minor: -2_500, currency: 'EUR' } },
+  { accountId: 'acct-checking-02', amount: { minor: 2_500, currency: 'EUR' } },
+], { consumeReservationId: hold.id });
 resetStore();
 const freshStore = getStore();
 ```
+
+### Ledger
+
+Account balances returned by `getStore()` are detached snapshots; ledger methods are the
+only way to change balances in a repository instance. Replacing customers, beneficiaries,
+operations users or sessions on a store view updates the backing repository. Posting legs
+use EUR safe-integer minor units and must sum to zero. Reservations reduce available balance
+without changing current balance; a posting can consume a matching reservation. Reversals
+append opposite legs linked with `reversalOfPostingGroupId`. Failed operations leave
+history, balances and reservations unchanged. Ledger history entries and stored history
+arrays are immutable; methods return defensive record snapshots. `reset()` and `resetStore()` restore the
+deterministic synthetic fixture and clear reservations.
+
+Generated posting and reservation IDs are not reused after reset, so stale operation
+references cannot target new records. Seeded opening-entry IDs also rotate on reset to
+prevent stale reversal requests from matching restored opening postings. The fixture data
+and opening balances remain the same.
+
+This repository is a fixture store, not an authorization boundary. Callers must authorize
+the session and account owner and enforce payment workflow rules before invoking ledger
+mutations or exposing records.
 
 `src/auth/authorization.ts` provides the shared simulated-session contract for protected mock request boundaries: it returns `401 unauthenticated` for absent, malformed, signed-out, reset, or expired sessions and `403 access_denied` for role or ownership failures. Resource helpers compare the session with the owner on the stored resource and filter collections by stored owner. Resolve the current session from the session source on every request. No portal route uses the helpers yet, so they are ready for feature integrations but are not wired to a UI route.
 
@@ -89,6 +117,12 @@ For each view, check the visible **Simulation** label, synthetic data and masked
 - **Sign-in and session recovery:** `src/features/auth/` is not mounted in the shell; open `/src/features/auth/index.html` (optionally with `?path=/accounts`) after `pnpm dev`. A protected path without a session redirects to `/sign-in?returnTo=<path>`; only in-app return paths are accepted.
 - **Account overview:** `src/features/account-overview/` renders masked checking and savings accounts, balances and recent activity from `src/mocks/accounts/adapter.ts` (`adapter.reset()` restores its fixtures). It is not mounted in the shell and is covered by colocated tests.
 
+## Statements feature
+
+`src/mocks/statements/index.ts` provides customer-owned account listing, UTC calendar-month statements and CSV downloads. After simulated sign-in, call `issueStatementSession(store, sessionData)` and pass the returned opaque capability to the statement page. The store retains only a frozen session record, not that capability, so reading or reconstructing records through `getStore()` cannot authorize a request. Authorization data is snapshotted at issuance, independent of when the statement service is created; newly issued sessions work immediately. Account ownership and expiry are checked on every statement read and download. The default service resolves the current repository on every request, so `resetStore()` revokes old capabilities while newly issued sessions can use the mounted service. Empty months have zero totals and cannot be downloaded. The standalone page mount is `src/features/statements/index.ts`; the app shell can call `mountStatementPage(root, { session })` and include `statements.css` when integrating it. The feature is not yet wired into `src/App.tsx`, so it remains independently mountable.
+
+Focused unit tests for the statement adapter and demo fixtures run with `pnpm test`. The headless browser checks live in `e2e/statements.spec.ts` and run with `pnpm test:e2e`; they open the standalone page at `/src/features/statements/demo.html` on the Vite server.
+
 ## Shared mock contracts
 
 `src/shared/contracts.ts` defines boundaries for authentication/session, accounts and activity, beneficiaries, transfers, operations audit and simulation reset. `Money` in `src/shared/money.ts` represents EUR using safe-integer minor units; use `createMoney` to validate values. Demo sessions carry a customer ID, role and expiry. Payment statuses are scheduled, pending, posted, failed, cancelled, and reversed, with timestamped transitions. The interfaces alone do not implement behavior.
@@ -96,8 +130,8 @@ For each view, check the visible **Simulation** label, synthetic data and masked
 ## Ownership and boundaries
 
 - App shell (`src/App.tsx`, `src/main.tsx`, styles) and shared package files (`package.json`, lockfile, configs, `src/shared/`): foundation.
-- Feature modules and their colocated tests: `src/features/` (`account-overview/`, `auth/`, `beneficiaries/`, `transfers/`).
-- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `repository/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
+- Feature modules and their colocated tests: `src/features/` (`account-overview/`, `auth/`, `beneficiaries/`, `statements/`, `transfers/`).
+- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `repository/`, `statements/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
 - Synthetic end-to-end harness: `tests/e2e/`.
 - Activity filtering and operations audit have no feature module in `src/features/` yet; those paths describe intended ownership.
 
