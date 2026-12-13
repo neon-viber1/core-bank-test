@@ -1,0 +1,16 @@
+pnpm test (vitest run): 7 files, 29 tests passed. pnpm typecheck (tsc -b) and pnpm lint passed. pnpm build (tsc -b, vite build, then postbuild check) passed, with the check printing "Production bundle keeps the Simulation label and excludes development controls." pnpm test:e2e with system Chromium and `--no-sandbox`: 4 of 4 passed (3 existing portal tests, 1 new demo-controls test). Node and pnpm versions were not recorded. No CI workflow files exist in the repo.
+
+1. Run the focused mock and component tests locally, covering each scenario, switching back to normal, authorization, reset after data and session changes, and completion of in-flight work after reset. Use controlled timers for slow requests.
+passed: `pnpm test` (vitest run): 7 files, 29 tests passed. This includes the simulation tests for each scenario, switching back to normal, authorization, reset after mutations, in-flight invalidation after reset and shared default simulations, plus the panel and session-actions tests. The simulation test file's slow-request test inspects the delay gates and reads the 400 ms and 900 ms values from them.
+
+2. Run the applicable core-bank/ typecheck, lint and build scripts with pnpm, including a non-development build check that verifies controls and scenario-changing entry points are unavailable while the Simulation label remains visible.
+passed: `pnpm typecheck`, `pnpm lint` and `pnpm build` all passed. The build's postbuild script (`scripts/check-production-build.mjs`) confirmed the production bundle contains 'Simulation' and none of: 'Demo controls', 'demo-scenario', 'selectScenario', 'Reset demo', 'demo-panel'.
+
+3. Run the app locally in development and exercise the panel with keyboard navigation, scenario selection and reset. In headless Chromium, capture desktop and mobile screenshots of the panel and visible Simulation label as task artifacts; run any existing applicable visual checks natively and leave baseline regeneration to maintainers.
+passed: Playwright `e2e/demo-controls.spec.ts` ran against the real `pnpm dev` server in headless system Chromium. It moved through the scenarios with keyboard End, Home and ArrowDown, then signed in and saw the empty-data state. Space on Reset demo restored Normal and the sign-in view. Desktop (1440 px) and mobile (390 px) screenshots were captured, and the mobile page had no horizontal overflow. The existing portal e2e specs also passed.
+
+4. Review the resulting diff and documentation for changes outside core-bank/, real integrations, and reset instructions that assume a configuration without stating it.
+passed: All changes are under core-bank/; `git status` shows nothing outside it (a stray `.pnpm-store` at the repo root was deleted). No live banking or payment service is called. The README states that reset requires the `pnpm dev` development server and that the production build omits the controls.
+
+Frontend verification: captured
+Ran the real dev server in headless Chromium, exercised the panel by keyboard (scenario selection, sign-in, reset) and captured desktop and mobile screenshots showing the Simulation label and Demo controls.
