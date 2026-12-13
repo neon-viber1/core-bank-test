@@ -204,30 +204,41 @@ describe("login page", () => {
   });
 
   it("shows the adapter's cooldown rejection without creating a code", async () => {
+    let generated = 0;
+    adapter = createDemoAuthAdapter({ now, generateCode: () => { generated += 1; return "123456"; } });
     mount();
     await pickAccount();
-    const spy = vi.spyOn(adapter, "beginLogin");
+    expect(generated).toBe(1);
+    const resendSpy = vi.spyOn(adapter, "resendCode");
     const resend = q<HTMLButtonElement>("#auth-resend");
     resend.disabled = false; // adapter stays authoritative even if the button is forced on
     resend.click();
     await flush();
+    expect(resendSpy).toHaveBeenCalledTimes(1);
     expect(q("#auth-error").textContent).toMatch(/cooldown/);
-    expect(spy).not.toHaveBeenCalled();
+    expect(generated).toBe(1);
   });
 
-  it("refuses resend for a consumed challenge", async () => {
+  it("refuses resend for a consumed challenge and creates no new code", async () => {
+    let generated = 0;
+    adapter = createDemoAuthAdapter({ now, generateCode: () => { generated += 1; return "123456"; } });
+    const begin = vi.spyOn(adapter, "beginLogin");
     mount();
     await pickAccount();
-    await submit("123456");
+    const challenge = begin.mock.results[0]!.value as ReturnType<DemoAuthAdapter["beginLogin"]>;
+    // The code is consumed out of band (for example in another tab); the page is not told.
+    adapter.verifyCode(challenge.identityId, challenge.challengeId, challenge.demoCodeHint);
     clock += 31_000;
     vi.advanceTimersByTime(1000);
     const resend = q<HTMLButtonElement>("#auth-resend");
-    expect(resend.disabled).toBe(true);
-    resend.disabled = false;
+    expect(resend.disabled).toBe(false);
+    const resendSpy = vi.spyOn(adapter, "resendCode");
     resend.click();
     await flush();
-    expect(onSignedIn).toHaveBeenCalledTimes(1);
-    expect(adapter.listDemoIdentities().length).toBeGreaterThan(0);
+    expect(resendSpy).toHaveBeenCalledTimes(1);
+    expect(q("#auth-error").textContent).toMatch(/already used/);
+    expect(generated).toBe(1);
+    expect(onSignedIn).not.toHaveBeenCalled();
   });
 
   it("creates one session on a double submit", async () => {
