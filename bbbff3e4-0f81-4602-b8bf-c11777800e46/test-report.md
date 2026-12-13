@@ -1,0 +1,13 @@
+`pnpm lint` and `pnpm typecheck` passed. `pnpm test` passed: 14 files, 140 tests. That includes new tests for same-403 on missing versus foreign IDs and for the account adapter denying missing, expired, operations and malformed sessions. The existing guard and transfer-adapter tests still pass. `node tests/check-docs.mjs` passed. `pnpm exec playwright test tests/authorization.spec.ts` passed (2 tests, desktop 1280x800 and mobile 390x844, keyboard Tab and Enter). The full `pnpm test:e2e` suite was not run.
+
+1. Run the available focused pnpm test commands for the authorization contract, mock adapters and protected routes, including own versus cross-customer IDs, denied mutations without side effects, customer versus operations roles, and direct deep links.
+passed: `pnpm test` passed (140 tests), covering authorization contract, account adapter, transfer adapter and guard route tests. These include own versus cross-customer IDs, denied mutations without side effects, customer versus operations roles, and the operations deep link through `guardRoute`. The new no-probing test asserts missing and foreign IDs return identical 403s.
+
+2. Run the available core-bank/ type-check, lint and relevant existing test scripts using the repository's documented pnpm commands; record any missing scaffold or commands rather than claiming they passed.
+passed: `pnpm typecheck` passed. `pnpm lint` passed. `pnpm test` passed (14 files, 140 tests). `node tests/check-docs.mjs` passed. The full `pnpm test:e2e` suite was not run.
+
+3. For any runnable frontend route changes, run the route tests and exercise unauthenticated and access-denied states with keyboard navigation in headless Chromium at desktop and mobile sizes; capture screenshots as local review artifacts. Report if the supplied checkout lacks a runnable frontend.
+passed: No product screen renders the 401 or 403 states. `pnpm exec playwright test tests/authorization.spec.ts` passed in headless Chromium at 1280x800 and 390x844. It drives the harness page by Tab and Enter and asserts 200, 403, 403 and 401, with no other customer's data shown. Eight screenshots were saved to /state/artifacts. The harness uses the contract directly. The new adapter and guard wiring is covered by the Vitest tests, not by the browser spec.
+
+Frontend verification: captured
+Desktop and mobile screenshots of the 200, 403 and 401 states come from a harness page in headless Chromium, driven by keyboard. It is a review harness rather than a product screen, because no product route renders these states.
