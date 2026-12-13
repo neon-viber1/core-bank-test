@@ -1,4 +1,5 @@
 // @vitest-environment node
+/* eslint-disable @typescript-eslint/no-explicit-any -- Playwright page handle is loaded dynamically in this suite */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { afterAll as after, beforeAll as before, test } from 'vitest';

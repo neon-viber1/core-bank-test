@@ -14,7 +14,7 @@ function session(
 
 test('allows owned reads and mutations but denies cross-customer IDs before handling', () => {
   const repository = createRepository();
-  let currentSession: unknown = session('customer-ray-01');
+  const currentSession: unknown = session('customer-ray-01');
   const authorization = createAuthorizationContract(() => currentSession, () => now);
   const store = repository.getStore();
   const initialBalance = store.accounts.find(({ id }) => id === 'acct-checking-02')!
