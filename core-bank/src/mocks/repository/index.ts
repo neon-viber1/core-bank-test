@@ -30,6 +30,50 @@ export type LedgerEntry = {
   createdAt: string;
 };
 
+export type TransferStatus = 'pending' | 'posted' | 'failed';
+
+export type TransferStatusTransition = {
+  status: TransferStatus;
+  createdAt: string;
+  detail: string;
+};
+
+export type Transfer = {
+  id: string;
+  customerId: string;
+  idempotencyKey: string;
+  sourceAccountId: string;
+  beneficiaryId: string;
+  amount: Money;
+  status: TransferStatus;
+  reference: string;
+  createdAt: string;
+  statusHistory: TransferStatusTransition[];
+};
+
+export type TransferSnapshot = Readonly<Omit<Transfer, 'amount' | 'statusHistory'>> & {
+  amount: Readonly<Money>;
+  statusHistory: readonly Readonly<TransferStatusTransition>[];
+};
+
+export type TransferSubmissionPayload = {
+  sourceAccountId: string;
+  beneficiaryId: string;
+  amount: Money;
+};
+
+export type TransferIdempotencyRecord = {
+  readonly customerId: string;
+  readonly key: string;
+  readonly transferId: string;
+  readonly payload: Readonly<{
+    sourceAccountId: string;
+    beneficiaryId: string;
+    amount: Readonly<Money>;
+  }>;
+  readonly result?: TransferSnapshot;
+};
+
 export type PostingLeg = {
   accountId: string;
   amount: Money;
@@ -82,9 +126,9 @@ export type OperationsUser = {
 };
 
 export type DemoSession = {
-  customerId: string;
-  role: 'customer' | 'operations';
-  expiresAt: string;
+  readonly customerId: string;
+  readonly role: 'customer' | 'operations';
+  readonly expiresAt: string;
 };
 
 export type PaymentStatus =
@@ -121,6 +165,8 @@ export type RepositoryStore = {
   customers: Customer[];
   accounts: Account[];
   ledgerEntries: readonly LedgerEntry[];
+  transfers: TransferSnapshot[];
+  transferIdempotencyRecords: TransferIdempotencyRecord[];
   beneficiaries: Beneficiary[];
   operationsUsers: OperationsUser[];
   sessions: DemoSession[];
@@ -199,6 +245,8 @@ export function createFreshStore(): RepositoryStore {
     customers,
     accounts,
     ledgerEntries: freezeEntries(ledgerEntries),
+    transfers: [],
+    transferIdempotencyRecords: [],
     beneficiaries: [
       {
         id: 'beneficiary-ray-01',
@@ -228,12 +276,22 @@ export type MockRepository = {
   isActiveSession: (session: DemoSession) => boolean;
   revokeSession: (session: DemoSession) => void;
   reset: () => RepositoryStore;
-  post: (legs: PostingLeg[], options?: { description?: string; consumeReservationId?: string }) => LedgerPosting;
+  post: (
+    legs: PostingLeg[],
+    options?: { description?: string; consumeReservationId?: string; allowClearingAccount?: boolean },
+  ) => LedgerPosting;
   reserve: (accountId: string, amount: Money) => LedgerReservation;
   release: (reservationId: string) => LedgerReservation;
   getReservations: () => LedgerReservation[];
   reverse: (postingGroupId: string) => LedgerPosting;
 };
+
+const repositoriesByStore = new WeakMap<RepositoryStore, MockRepository>();
+
+/** Resolves the repository that produced a store view returned by `getStore()`. */
+export function getRepositoryForStore(store: RepositoryStore): MockRepository | undefined {
+  return repositoriesByStore.get(store);
+}
 
 export type TestMockRepository = MockRepository & {
   advanceTime: (milliseconds: number) => string;
@@ -407,7 +465,7 @@ function createRepositoryWithAccess(
   const post: MockRepository['post'] = (legs, options = {}) => postInternal(legs, {
     description: options.description,
     consumeReservationId: options.consumeReservationId,
-  });
+  }, options.allowClearingAccount === true);
 
   const reserve = (accountId: string, amount: Money): LedgerReservation => {
     validateMoney(amount);
@@ -501,7 +559,11 @@ function createRepositoryWithAccess(
     return now();
   };
 
-  const view = () => cloneStoreForRead(store, revokeAll);
+  const view = (): RepositoryStore => {
+    const snapshot = cloneStoreForRead(store, revokeAll);
+    repositoriesByStore.set(snapshot, repository as unknown as MockRepository);
+    return snapshot;
+  };
 
   const repository = {
     authenticate: (customerId: string, oneTimeCode: string) => {
@@ -647,6 +709,14 @@ function cloneStoreForRead(store: RepositoryStore, onSessionsReplaced: () => voi
       enumerable: true,
       get: () => store.ledgerEntries,
     },
+    transfers: {
+      enumerable: true,
+      get: () => store.transfers,
+    },
+    transferIdempotencyRecords: {
+      enumerable: true,
+      get: () => store.transferIdempotencyRecords,
+    },
     payments: {
       enumerable: true,
       get: () => [],
@@ -693,7 +763,7 @@ export function resetStore(): RepositoryStore {
 
 export function post(
   legs: PostingLeg[],
-  options?: { description?: string; consumeReservationId?: string },
+  options?: { description?: string; consumeReservationId?: string; allowClearingAccount?: boolean },
 ): LedgerPosting {
   return defaultRepository.post(legs, options);
 }
