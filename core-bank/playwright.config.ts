@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: '.',
@@ -8,14 +8,29 @@ export default defineConfig({
   reporter: 'list',
   use: {
     launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] } : {},
-    baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',
+    ...devices['Desktop Chrome'],
   },
-  webServer: {
-    command: 'pnpm dev --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
-  },
+  projects: [
+    { name: 'portal', testMatch: 'portal.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
+    { name: 'auth', testMatch: 'auth.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
+    { name: 'authorization', testMatch: 'authorization.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
+    { name: 'beneficiaries', testMatch: 'beneficiaries.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
+    { name: 'activity', testMatch: 'activity.spec.ts', use: { baseURL: 'http://127.0.0.1:4174' } },
+  ],
+  webServer: [
+    {
+      command: 'pnpm dev --host 127.0.0.1 --port 4173 --strictPort',
+      url: 'http://127.0.0.1:4173',
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+    },
+    {
+      command: 'pnpm build:activity && PORT=4174 node tools/serve.mjs',
+      url: 'http://127.0.0.1:4174/activity',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+  ],
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? './test-results',
 });

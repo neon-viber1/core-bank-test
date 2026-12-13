@@ -40,6 +40,26 @@ pnpm build
 
 `createRepository()` returns an independent store with the same operations. Authenticate the synthetic customers with `repository.authenticate(customerId, oneTimeCode)` (`246810` for Ray, `135790` for Mara) and revoke a session with `repository.revokeSession(session)`; reset revokes every issued session. Store snapshots redact payment records. Independent repositories (and `getRepository()` for the default one) keep a deterministic UTC clock starting at `2026-01-15T10:00:00.000Z`; the test-only `advanceTime(milliseconds)` exists only on `createRepository()` instances, and reset restores the clock. Ledger timestamps come from this clock.
 
+## Activity feature
+
+The activity feature uses the resettable mock repository. The foundation shell does not register feature routes yet, so the feature runs in a standalone local harness. Build and start it:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build:activity
+pnpm serve:activity
+```
+
+Open `http://127.0.0.1:4174/activity` (set `PORT` to change the port). Start a clearly labeled demo customer session to view the activity list. The session lasts 15 minutes and is authorized again for each list or receipt request. The feature's fixture tests use isolated synthetic records and do not change the shared repository fixtures.
+
+Run the feature checks with `pnpm typecheck`, `pnpm test` and `pnpm test:e2e`. The activity harness build output goes to `dist-activity/`.
+
+`pnpm test:e2e` runs the shell and activity checks in Chromium at desktop and mobile sizes.
+
+The activity and receipt pages reuse the portal shell's top navigation (brand, primary links with Activity as the current page, profile chip and Simulation banner), following the December 7, 2026 team decision to replace the sidebar with a top navbar. Remaining deviations: the frames' sidebar is replaced by the top navbar; rows add a date and masked account line and a plain-language status explanation; the receipt shows the fixture's transaction ID, account, date and description instead of the transfer receipt's From/To/Reference fields; the filter form and pagination are not in the frames.
+
+Design check: the live Figma comparison was waived on 2026-12-13 by the project administrator, because the Figma API was rate limited. The layout was compared by hand against exported frames 02 Account overview, 04 Transfer receipt and 05 Mobile overview. The PNG files under e2e/activity.spec.ts-snapshots/ are regression baselines taken from this implementation, not design references. Follow-up: compare against the live Figma file once access returns.
+
 ## Accessible mobile journey
 
 The story-owned preview in `src/features/accessibility/` demonstrates keyboard-operable navigation, simulated sign-in, transfer review, recoverable retry and receipt focus. This repository snapshot does not include the foundation-owned application shell, so the feature remains a standalone page rather than an integrated portal route. All behavior and data in the preview are local simulations.
@@ -57,6 +77,10 @@ Typecheck the accessible feature with:
 ```sh
 tsc --noEmit --strict --target ES2022 --module ES2022 --moduleResolution bundler --lib ES2022,DOM,DOM.Iterable src/features/accessibility/accessible-journey.ts
 ```
+
+## Fixture reset example
+
+Reacquire the store after a reset:
 
 ```ts
 import { getStore, post, reserve, resetStore } from './src/mocks/repository/index.ts';
