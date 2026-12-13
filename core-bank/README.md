@@ -35,6 +35,8 @@ Run the feature checks with `pnpm typecheck`, `pnpm test` and `pnpm test:e2e`. T
 
 `pnpm test:e2e` runs the shell and activity checks in Chromium at desktop and mobile sizes.
 
+The activity and receipt pages reuse the portal shell's top navigation (brand, primary links with Activity as the current page, profile chip and Simulation banner), following the December 7, 2026 team decision to replace the sidebar with a top navbar. Their list and receipt styling was compared once, by hand, against the exported Figma frames 02 Account overview (Recent activity list), 04 Transfer receipt and 05 Mobile overview: name, status and right-aligned amount per row, white rounded cards, a status chip, label/value rows and a teal primary button. Remaining deviations: the frames' sidebar is replaced by the top navbar; rows add a date and masked account line and a plain-language status explanation; the receipt shows the fixture's transaction ID, account, date and description instead of the transfer receipt's From/To/Reference fields; the filter form and pagination are not in the frames. The screenshots in `e2e/activity.spec.ts-snapshots/` are regression baselines of this reviewed layout, not an automated design comparison.
+
 ## Fixture reset example
 
 Reacquire the store after a reset:

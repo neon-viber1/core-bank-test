@@ -87,7 +87,7 @@ async function expectNoHorizontalOverflow(page: import('@playwright/test').Page)
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test('captures layout screenshots and checks layout invariants (local regression baseline, not a design comparison)', async ({ page }, testInfo) => {
+test('captures layout screenshots and checks layout invariants (regression baselines of the reviewed layout, compared once by hand against the supplied design frames)', async ({ page }, testInfo) => {
   const artifactDirectory = process.env.SCREENSHOT_DIR ?? testInfo.outputPath('screenshots');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await startDemo(page);
@@ -117,6 +117,30 @@ test('captures layout screenshots and checks layout invariants (local regression
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: `${artifactDirectory}/core-bank-receipt-mobile.png`, fullPage: true });
   await expect(page).toHaveScreenshot('receipt-mobile.png', { fullPage: true });
+});
+
+test('matches the supplied frames: top navbar, row layout, receipt status chip and primary button', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await startDemo(page);
+  // Top navbar replaces the frames' sidebar (recorded team decision); Activity is the current page.
+  const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+  await expect(nav.getByRole('link', { name: 'Activity' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('status').filter({ hasText: 'Simulation' }).first()).toBeVisible();
+  const row = page.locator('.activity-row').first();
+  const [title, status, amount, rowBox] = await Promise.all([
+    row.locator('.activity-title').boundingBox(), row.locator('.status-label').boundingBox(),
+    row.locator('.amount').boundingBox(), row.boundingBox(),
+  ]);
+  expect(title && status && amount && rowBox).toBeTruthy();
+  expect(title!.x).toBeLessThan(status!.x);
+  expect(status!.x).toBeLessThan(amount!.x);
+  expect(Math.abs(rowBox!.x + rowBox!.width - (amount!.x + amount!.width))).toBeLessThan(2);
+  await page.getByRole('link', { name: 'Coffee Shop' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Receipt' })).toBeFocused();
+  await expect(page.locator('.receipt-status .status-label')).toHaveCSS('background-color', 'rgb(227, 245, 239)');
+  await expect(page.locator('.receipt-amount')).toHaveText(/€/);
+  await expect(page.locator('.detail-row').first().locator('dt')).toHaveText('Transaction ID');
+  await expect(page.getByRole('link', { name: 'Back to activity' })).toHaveCSS('background-color', 'rgb(7, 107, 99)');
 });
 
 test('shows a receipt-specific error with retry instead of the activity list', async ({ page }) => {

@@ -8,7 +8,19 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <div class="simulation-banner">Simulation · Synthetic data only</div>
+    <header class="site-header">
+      <a class="brand" href="/#overview"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">Core Bank</span></a>
+      <nav class="primary-nav" aria-label="Primary navigation">
+        <a href="/#overview">Overview</a>
+        <a href="/#accounts">Accounts</a>
+        <a href="/#payments">Payments</a>
+        <a href="/#beneficiaries">Beneficiaries</a>
+        <a href="/activity" aria-current="page">Activity</a>
+        <a href="/#operations">Operations</a>
+      </nav>
+      <div class="profile-chip" aria-label="Demo profile"><span class="profile-avatar" aria-hidden="true">R</span><span>Ray Penber</span></div>
+    </header>
+    <div class="simulation-banner" role="status"><span class="simulation-dot" aria-hidden="true"></span><strong>Simulation</strong><span>This portal uses fictional data. No real accounts or transactions.</span></div>
     <main id="app" class="page"></main>
     <script type="module" src="./app.js"></script>
   </body>

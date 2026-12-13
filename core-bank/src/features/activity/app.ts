@@ -125,8 +125,8 @@ export function mountActivityApp(options: AppOptions = {}): void {
       return `<article class="activity-row">
         <div><a class="activity-title" href="/activity/${encodeURIComponent(transaction.id)}">${escapeHtml(title)}</a>
           <div class="activity-meta">${escapeHtml(formatDate(transaction.date))} · ${escapeHtml(account?.kind === 'savings' ? 'Savings' : 'Checking')} ${escapeHtml(account?.maskedNumber ?? '')}</div></div>
-        <div class="amount">${escapeHtml(formatMoney(transaction.amount))}</div>
         ${statusMarkup(transaction.status)}
+        <div class="amount">${escapeHtml(formatMoney(transaction.amount))}</div>
       </article>`;
     }).join('') ?? '';
 
@@ -204,18 +204,18 @@ export function mountActivityApp(options: AppOptions = {}): void {
       <div class="identity"><strong>${escapeHtml(customerName())}</strong>Customer demo session</div>
     </header>
     <section class="receipt panel" aria-labelledby="receipt-summary">
-      <h2 id="receipt-summary">${escapeHtml(transaction.merchant ?? transaction.counterparty ?? transaction.description)}</h2>
       <div class="receipt-status">${statusMarkup(transaction.status)}</div>
+      <p class="receipt-amount" aria-label="Amount">${escapeHtml(formatMoney(transaction.amount))}</p>
+      <h2 id="receipt-summary" class="receipt-merchant">${escapeHtml(transaction.merchant ?? transaction.counterparty ?? transaction.description)}</h2>
       <dl class="receipt-details">
         <div class="detail-row"><dt>Transaction ID</dt><dd>${escapeHtml(transaction.id)}</dd></div>
         <div class="detail-row"><dt>Account</dt><dd>${escapeHtml(accountLabel)}</dd></div>
         <div class="detail-row"><dt>Date</dt><dd>${escapeHtml(formatDate(transaction.date))}</dd></div>
         ${counterparty ? `<div class="detail-row"><dt>Merchant or counterparty</dt><dd>${escapeHtml(counterparty)}</dd></div>` : ''}
         ${transaction.description ? `<div class="detail-row"><dt>Description</dt><dd>${escapeHtml(transaction.description)}</dd></div>` : ''}
-        <div class="detail-row"><dt>Amount</dt><dd class="amount-large">${escapeHtml(formatMoney(transaction.amount))}</dd></div>
         <div class="detail-row"><dt>Status</dt><dd>${activityStatusText[transaction.status].label}</dd></div>
       </dl>
-      <a class="button-link secondary" href="/activity">Back to activity</a>
+      <a class="button-link" href="/activity">Back to activity</a>
     </section>`;
     appRoot.querySelector<HTMLElement>('#receipt-heading')?.focus();
   }
