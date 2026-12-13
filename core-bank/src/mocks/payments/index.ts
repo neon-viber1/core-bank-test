@@ -1,11 +1,10 @@
 import type {
-  Account,
   DemoSession,
   MockRepository,
   Payment,
   PaymentStatus,
 } from '../repository/index.ts';
-import { getRepository } from '../repository/index.ts';
+import { clearingAccountId, getRepository, LedgerError } from '../repository/index.ts';
 import { getRepositoryAccess } from '../repository/internal.ts';
 
 export type PaymentSubmission = {
@@ -37,7 +36,6 @@ export class PaymentError extends Error {
   }
 }
 
-const clearingAccountId = 'acct-clearing-eur';
 
 function dataProperties(
   value: unknown,
@@ -137,68 +135,49 @@ export function createPaymentService(repository: MockRepository = getRepository(
     }
   }
 
-  function accountForPayment(payment: Payment): Account {
-    const account = getMutableStore().accounts.find((candidate) => candidate.id === payment.sourceAccountId);
-    if (!account) {
-      throw new PaymentError('invalid_payment', 'Payment source account is unavailable');
+  function reserveFunds(payment: Payment): boolean {
+    try {
+      const reservation = repository.reserve(payment.sourceAccountId, payment.amount);
+      repositoryAccess.paymentLedger.set(payment.id, { reservationId: reservation.id });
+      return true;
+    } catch (error) {
+      if (error instanceof LedgerError && error.code === 'insufficient_funds') return false;
+      throw error;
     }
-    return account;
   }
 
   function releaseReservation(payment: Payment): void {
-    const account = accountForPayment(payment);
-    const available = account.availableBalance.minor + payment.amount.minor;
-    if (!Number.isSafeInteger(available)) {
-      throw new PaymentError('invalid_payment', 'Payment balance exceeds the supported range');
-    }
-    account.availableBalance.minor = available;
+    const record = repositoryAccess.paymentLedger.get(payment.id);
+    if (!record?.reservationId) return;
+    repository.release(record.reservationId);
+    repositoryAccess.paymentLedger.set(payment.id, { ...record, reservationId: undefined });
   }
 
-  function applyPosting(payment: Payment, reverse = false): void {
-    const store = getMutableStore();
-    const account = accountForPayment(payment);
-    const amount = payment.amount.minor;
-    const balanceDelta = reverse ? amount : -amount;
-    const nextCurrent = account.currentBalance.minor + balanceDelta;
-    const nextAvailable = reverse ? account.availableBalance.minor + amount : account.availableBalance.minor;
-    if (
-      !Number.isSafeInteger(nextCurrent) ||
-      !Number.isSafeInteger(nextAvailable) ||
-      nextCurrent < 0 ||
-      nextAvailable < 0
-    ) {
-      throw new PaymentError('insufficient_funds', 'Payment cannot be posted without overdrawing');
+  function postPayment(payment: Payment): boolean {
+    const record = repositoryAccess.paymentLedger.get(payment.id);
+    if (!record?.reservationId) return false;
+    try {
+      const posting = repositoryAccess.postWithClearing(
+        [
+          { accountId: payment.sourceAccountId, amount: { minor: -payment.amount.minor, currency: 'EUR' } },
+          { accountId: clearingAccountId, amount: { minor: payment.amount.minor, currency: 'EUR' } },
+        ],
+        { description: 'Payment settlement', consumeReservationId: record.reservationId },
+      );
+      repositoryAccess.paymentLedger.set(payment.id, { postingGroupId: posting.postingGroupId });
+      return true;
+    } catch (error) {
+      if (error instanceof LedgerError && error.code === 'insufficient_funds') return false;
+      throw error;
     }
+  }
 
-    const operation = reverse ? 'reversal' : 'settlement';
-    const postingGroupId = `posting-${payment.id}-${operation}`;
-    const timestamp = repository.getNow();
-    const sourceDelta = reverse ? amount : -amount;
-    const clearingDelta = -sourceDelta;
-    const entries = [
-      {
-        id: `${postingGroupId}-source`,
-        postingGroupId,
-        accountId: account.id,
-        amount: { minor: sourceDelta, currency: 'EUR' as const },
-        status: 'posted' as const,
-        description: reverse ? 'Payment reversal' : 'Payment settlement',
-        createdAt: timestamp,
-      },
-      {
-        id: `${postingGroupId}-clearing`,
-        postingGroupId,
-        accountId: clearingAccountId,
-        amount: { minor: clearingDelta, currency: 'EUR' as const },
-        status: 'posted' as const,
-        description: reverse ? 'Payment reversal clearing' : 'Payment settlement clearing',
-        createdAt: timestamp,
-      },
-    ];
-
-    account.currentBalance.minor = nextCurrent;
-    account.availableBalance.minor = nextAvailable;
-    store.ledgerEntries.push(...entries);
+  function reversePayment(payment: Payment): void {
+    const record = repositoryAccess.paymentLedger.get(payment.id);
+    if (!record?.postingGroupId) {
+      throw new PaymentError('invalid_payment', 'Payment has no posting to reverse');
+    }
+    repository.reverse(record.postingGroupId);
   }
 
   function canonicalScheduledFor(scheduledFor: string | undefined): string | undefined {
@@ -322,8 +301,8 @@ export function createPaymentService(repository: MockRepository = getRepository(
       history: [{ status, at: repository.getNow(), description: 'Payment created' }],
     };
 
-    if (!isScheduled) {
-      account.availableBalance.minor -= payment.amount.minor;
+    if (!isScheduled && !reserveFunds(payment)) {
+      throw new PaymentError('insufficient_funds', 'Available balance is too low for this payment');
     }
     store.payments.push(payment);
     return structuredClone(payment);
@@ -347,12 +326,10 @@ export function createPaymentService(repository: MockRepository = getRepository(
     for (const payment of getMutableStore().payments) {
       if (payment.customerId !== session.customerId) continue;
       if (payment.status !== 'scheduled' || Date.parse(payment.scheduledFor!) > now) continue;
-      const account = accountForPayment(payment);
-      if (account.availableBalance.minor < payment.amount.minor) {
-        transition(payment, 'failed', 'Payment failed because funds were unavailable at the due time');
-      } else {
-        account.availableBalance.minor -= payment.amount.minor;
+      if (reserveFunds(payment)) {
         transition(payment, 'pending', 'Payment became due');
+      } else {
+        transition(payment, 'failed', 'Payment failed because funds were unavailable at the due time');
       }
       processed += 1;
     }
@@ -366,13 +343,11 @@ export function createPaymentService(repository: MockRepository = getRepository(
       throw new PaymentError('invalid_transition', 'Settlement outcome is invalid');
     }
     if (outcome === 'posted') {
-      const account = accountForPayment(payment);
-      if (account.currentBalance.minor < payment.amount.minor) {
+      if (!postPayment(payment)) {
         releaseReservation(payment);
         transition(payment, 'failed', 'Payment failed because funds were unavailable at posting');
         return structuredClone(payment);
       }
-      applyPosting(payment);
       transition(payment, 'posted', 'Payment posted');
     } else {
       releaseReservation(payment);
@@ -392,7 +367,7 @@ export function createPaymentService(repository: MockRepository = getRepository(
   function reverse(session: DemoSession, paymentId: string): Payment {
     const payment = ownedPayment(session, paymentId);
     requireStatus(payment, ['posted'], 'reverse');
-    applyPosting(payment, true);
+    reversePayment(payment);
     transition(payment, 'reversed', 'Payment reversed');
     return structuredClone(payment);
   }

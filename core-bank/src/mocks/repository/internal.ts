@@ -1,8 +1,18 @@
-import type { RepositoryStore } from './index.ts';
+import type {
+  LedgerPosting,
+  PaymentLedgerRecord,
+  PostingLeg,
+  RepositoryStore,
+} from './index.ts';
 
 export type RepositoryAccess = {
   getMutableStore: () => RepositoryStore;
   advanceTime: (milliseconds: number) => string;
+  paymentLedger: Map<string, PaymentLedgerRecord>;
+  postWithClearing: (
+    legs: PostingLeg[],
+    options?: { description?: string; consumeReservationId?: string },
+  ) => LedgerPosting;
 };
 
 const repositoryAccesses = new WeakMap<object, RepositoryAccess>();
