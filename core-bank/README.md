@@ -2,7 +2,7 @@
 
 A standalone React and TypeScript shell for a fictional banking portal. All activity is simulated. Do not use real credentials or expect real banking or payment connections.
 
-## Requirements
+## Requirements and run
 
 - Node.js `^22.22.2`, `^24.15.0`, or `>=26.0.0` (the supported versions declared by the locked dependencies)
 - pnpm 9.14.2 or newer
@@ -18,16 +18,25 @@ pnpm dev
 
 Vite prints the local URL after the development server starts.
 
+## Beneficiaries (simulation)
+
+The beneficiary screen is a standalone Vite page at `/src/features/beneficiaries/index.html` (the Beneficiaries section of the portal links to it). It uses `src/mocks/coreBankMock.ts`, which starts with deterministic sample beneficiaries and a demo customer session; reloading the page resets the data. Calling `CoreBankMock.reset()` restores the same fixture set and invalidates all current sessions. Customer sessions expire after one hour by default, and the page then shows a recoverable "session expired" state.
+
+Simulated beneficiary account identifiers must contain 5–34 letters or numbers after spaces are removed. This is input validation only; identifiers are not checked against a bank. Displayed identifiers are masked to their final four characters. Payments to inactive beneficiaries are rejected, and pending payments are rechecked before execution.
+
 ## Checks
 
 ```sh
+pnpm typecheck
+pnpm lint
 pnpm test
+pnpm test:transfers
 pnpm exec playwright install chromium
 pnpm test:e2e
 pnpm build
 ```
 
-`pnpm test:e2e` runs the shell checks in Chromium at desktop and mobile sizes. Playwright stores test output under the project-local `test-results/` directory; set `PLAYWRIGHT_OUTPUT_DIR` to use a different writable location.
+`pnpm test:e2e` (alias `pnpm e2e`) runs the shell checks and the beneficiary checks in Chromium at desktop and mobile sizes. Playwright stores test output under the project-local `test-results/` directory; set `PLAYWRIGHT_OUTPUT_DIR` to use a different writable location, and `SCREENSHOT_DIR` for the beneficiary screenshots. `pnpm test:transfers` runs the Node test runner suite for the transfer module (Node.js 22.6 or newer).
 
 ## Shared mock contracts
 
