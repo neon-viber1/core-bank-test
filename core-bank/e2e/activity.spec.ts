@@ -82,23 +82,36 @@ test('handles missing receipts and expired sessions on a protected deep link', a
   await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeFocused();
 });
 
+async function expectNoHorizontalOverflow(page: import('@playwright/test').Page): Promise<void> {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
 test('captures filtered activity and a receipt on desktop and mobile', async ({ page }, testInfo) => {
   const artifactDirectory = process.env.SCREENSHOT_DIR ?? testInfo.outputPath('screenshots');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await startDemo(page);
   await applyCombinedFilter(page);
   await expect(page.getByRole('link', { name: 'Coffee Shop' })).toHaveCount(2);
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: `${artifactDirectory}/core-bank-activity-desktop.png`, fullPage: true });
   await page.getByRole('link', { name: 'Coffee Shop' }).first().click();
   await expect(page.getByRole('heading', { name: 'Receipt' })).toBeFocused();
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: `${artifactDirectory}/core-bank-receipt-desktop.png`, fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/e2e/fixture.html');
   await page.getByRole('button', { name: 'Start demo session' }).click();
   await applyCombinedFilter(page);
+  await expectNoHorizontalOverflow(page);
+  // Single column on mobile: the filter fields stack vertically at the same left edge.
+  const from = await page.getByLabel('From date').boundingBox();
+  const to = await page.getByLabel('To date').boundingBox();
+  expect(from && to && Math.abs(from.x - to.x) < 2 && to.y > from.y).toBe(true);
   await page.screenshot({ path: `${artifactDirectory}/core-bank-activity-mobile.png`, fullPage: true });
   await page.getByRole('link', { name: 'Coffee Shop' }).first().click();
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: `${artifactDirectory}/core-bank-receipt-mobile.png`, fullPage: true });
 });
 
