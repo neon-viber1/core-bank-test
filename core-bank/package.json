@@ -11,14 +11,15 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
+    "postbuild": "node scripts/check-production-build.mjs",
     "preview": "vite preview --host 0.0.0.0",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:transfers": "vitest run src/features/transfers/transfer.test.ts",
     "test:transfer-page": "TRANSFER_PAGE_TESTS=1 vitest run src/features/transfers/transfer-page.test.ts",
     "test:e2e": "playwright test",
     "e2e": "playwright test",
-    "typecheck": "tsc -b",
-    "lint": "eslint ."
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "react": "latest",
@@ -31,11 +32,13 @@
     "@testing-library/jest-dom": "latest",
     "@testing-library/react": "latest",
     "@testing-library/user-event": "latest",
+    "@types/jsdom": "^21.1.7",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@vitejs/plugin-react": "latest",
     "eslint": "^10.16.0",
+    "globals": "^15.14.0",
     "jsdom": "latest",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",

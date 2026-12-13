@@ -19,6 +19,25 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 
 The repository also exports shared `post()`, `reserve()`, `release()`, `getReservations()` and `reverse()` ledger operations for the default store; `createRepository()` returns an independent store with the same operations.
 
+## Demo controls (development only)
+
+The **Simulation** label is always visible. When the app runs under `pnpm dev` (the Vite development server), a **Demo controls** section appears below the shell. It offers Normal, Empty data, Slow requests, Mock rail timeout and Mock rail failure, one active at a time; choose Normal to return to regular fixture reads. Empty data hides collection results without deleting fixtures or bypassing session and ownership checks.
+
+**Reset demo** restores the deterministic fixture set, clears all simulated sessions, returns the scenario to Normal and cancels in-flight mock requests so stale work cannot update the reset simulation. Sign in again afterwards to create a fresh simulated session. Reset requires the development server: `pnpm build` and `pnpm preview` omit the controls and their scenario-changing entry points, and the build fails if they leak into the production bundle.
+
+## Checks
+
+```sh
+pnpm test
+pnpm typecheck
+pnpm lint
+pnpm exec playwright install chromium
+pnpm test:e2e
+pnpm build
+```
+
+`pnpm test:e2e` runs the shell checks in Chromium at desktop and mobile sizes. Playwright stores test output under the project-local `test-results/` directory; set `PLAYWRIGHT_OUTPUT_DIR` to use a different writable location.
+
 `createRepository()` returns an independent store with the same operations. Authenticate the synthetic customers with `repository.authenticate(customerId, oneTimeCode)` (`246810` for Ray, `135790` for Mara) and revoke a session with `repository.revokeSession(session)`; reset revokes every issued session. Store snapshots redact payment records. Independent repositories (and `getRepository()` for the default one) keep a deterministic UTC clock starting at `2026-01-15T10:00:00.000Z`; the test-only `advanceTime(milliseconds)` exists only on `createRepository()` instances, and reset restores the clock. Ledger timestamps come from this clock.
 
 ## Accessible mobile journey
@@ -175,3 +194,7 @@ All data and behavior are simulated; use synthetic data only. There are no live 
 
 - [Product requirements](https://high-table.atlassian.net/wiki/spaces/SD/pages/1867777/Core+Bank+Simulation+Product+Requirements)
 - [Mock contracts and runbook](https://high-table.atlassian.net/wiki/spaces/SD/pages/1835010/Core+Bank+Simulation+Mock+Contracts+and+Runbook)
+
+## Simulation scenarios
+
+Customer-facing simulation reads go through `src/mocks/simulation/index.ts`, which checks the active simulated session and account ownership before applying a scenario. No scenario connects to a live banking or payment service. Run the application and its tests from `core-bank/` with the pnpm commands above.

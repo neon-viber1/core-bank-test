@@ -1,0 +1,51 @@
+.dev-tools {
+  align-items: start;
+  border-top: 3px dashed #b7791f;
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  margin: 24px auto 0;
+  max-width: 1180px;
+  padding: 24px 24px 48px;
+}
+.dev-tools h1 { font-size: clamp(26px, 3vw, 34px); margin: 8px 0; }
+.dev-tools h2 { font-size: 18px; margin: 0 0 12px; }
+.dev-tools .eyebrow { color: #6b7a8c; font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+.dev-tools .intro, .dev-tools .hint, .dev-tools .muted { color: #5b6b7e; font-size: 14px; line-height: 1.55; }
+.demo-panel, .activity-card, .account-card {
+  background: #fff;
+  border: 1px solid #d7dfe9;
+  border-radius: 12px;
+  box-shadow: 0 6px 22px rgb(16 46 82 / 5%);
+}
+.demo-panel { padding: 22px; }
+.demo-panel label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 8px; }
+.demo-panel select {
+  background: #fff;
+  border: 1px solid #bcc9d8;
+  border-radius: 7px;
+  color: #182b42;
+  min-height: 44px;
+  padding: 0 36px 0 12px;
+  width: 100%;
+}
+.dev-tools select:focus-visible, .dev-tools button:focus-visible { outline: 3px solid #6aa9e3; outline-offset: 3px; }
+.demo-status { color: #254b70; font-size: 13px; line-height: 1.5; min-height: 40px; margin: 16px 0; }
+.dev-tools .button { border: 0; border-radius: 7px; cursor: pointer; font-weight: 650; min-height: 44px; padding: 0 16px; }
+.dev-tools .button-primary { background: #0b4a85; color: #fff; }
+.dev-tools .button-secondary { background: #e9f0f7; color: #163e65; width: 100%; }
+.dev-tools .text-button { background: transparent; border: 0; color: #175d9b; cursor: pointer; font-weight: 650; margin-top: 18px; padding: 8px 0; }
+.account-grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 20px 0; }
+.account-card { padding: 18px; }
+.account-card p { margin: 0; }
+.account-kind, .balance-label { color: #5b6b7e; font-size: 12px; }
+.account-number { color: #30445d; font-size: 14px; margin-top: 8px !important; }
+.balance { color: #142d49; font-size: 25px; font-weight: 700; margin-top: 6px !important; }
+.balance-label { margin-top: 22px !important; }
+.activity-card { padding: 22px; }
+.empty-state { background: #fff; border: 1px dashed #9db0c5; border-radius: 10px; color: #30445d; line-height: 1.6; padding: 24px; }
+.error-state { background: #fff1f0; border-radius: 8px; color: #8e2924; padding: 16px; }
+@media (max-width: 720px) {
+  .dev-tools { grid-template-columns: 1fr; padding: 20px 16px 40px; }
+  .account-grid { grid-template-columns: 1fr; }
+}
