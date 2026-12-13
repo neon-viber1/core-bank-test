@@ -182,6 +182,38 @@ test('rejects a conflicting payload while the original submission is in flight',
   assert.equal(store.ledgerEntries.filter(({ description }) => description.includes(result.transfer.reference)).length, 2);
 });
 
+test('completes the key as failed when the reservation is released while the rail call is in flight', async () => {
+  const repository = createRepository();
+  const store = repository.getStore();
+  const session = createSession(repository);
+  let finishRail!: (result: TransferRailResult) => void;
+  let submissionCount = 0;
+  const rail: MockTransferRail = {
+    submit: () => {
+      submissionCount += 1;
+      return new Promise((resolve) => {
+        finishRail = resolve;
+      });
+    },
+    getSubmissionCount: () => submissionCount,
+  };
+  const request = createRequest(session);
+  const original = submitTransfer(store, rail, request, { now: fixedNow });
+  await Promise.resolve();
+
+  repository.release(repository.getReservations()[0]!.id);
+  finishRail({ outcome: 'success' });
+  const result = await original;
+  const retry = await submitTransfer(store, rail, request, { now: fixedNow });
+
+  assert.equal(result.transfer.status, 'failed');
+  assert.equal(retry.reused, true);
+  assert.equal(retry.transfer.reference, result.transfer.reference);
+  assert.equal(submissionCount, 1);
+  assert.equal(store.accounts[0]!.currentBalance.minor, 250_000);
+  assert.equal(store.accounts[0]!.availableBalance.minor, 250_000);
+});
+
 test('stores rail failure as a reusable result and releases the full reservation', async () => {
   const repository = createRepository();
   const store = repository.getStore();

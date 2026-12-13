@@ -62,7 +62,7 @@ The contract is applied at the account overview adapter and the transfer adapter
 
 The e2e harness has its own reset, served only on a separate loopback control port (`CONTROL_PORT`, 4174). It restores initial balances, payees and reference reservations, and clears sessions.
 
-Use `registerSession()` to add a frozen session claim; transfer submission rejects mutable or expired sessions and checks account and beneficiary ownership on every request.
+Sign in with `repository.authenticate()` to obtain a frozen session; transfer submission rejects mutable or expired sessions and checks account and beneficiary ownership on every request.
 
 ## Simulated transfers
 

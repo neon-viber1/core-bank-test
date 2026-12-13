@@ -171,30 +171,32 @@ export async function submitTransfer(
     amountMinor: request.amount.minor,
   };
   const operation = Promise.resolve().then(async () => {
-    let result;
     try {
-      result = await rail.submit(submission);
+      const result = await rail.submit(submission);
+      if (result.outcome === 'success') {
+        postTransfer(repository, reservationId, account.id, transfer, now().toISOString());
+      } else if (result.outcome === 'failure') {
+        releaseReservation(repository, reservationId, transfer, now().toISOString(), result.reason);
+      } else {
+        transfer.statusHistory.push({
+          status: 'pending',
+          createdAt: now().toISOString(),
+          detail: 'The simulated rail timed out; the reserved transfer remains pending.',
+        });
+      }
     } catch (error: unknown) {
-      releaseReservation(
-        repository,
-        reservationId,
-        transfer,
-        now().toISOString(),
-        error instanceof Error ? error.message : 'The simulated rail failed unexpectedly.',
-      );
-      return createSubmissionResult(persistTransferResult(store, transfer), false);
-    }
-
-    if (result.outcome === 'success') {
-      postTransfer(repository, reservationId, account.id, transfer, now().toISOString());
-    } else if (result.outcome === 'failure') {
-      releaseReservation(repository, reservationId, transfer, now().toISOString(), result.reason);
-    } else {
-      transfer.statusHistory.push({
-        status: 'pending',
-        createdAt: now().toISOString(),
-        detail: 'The simulated rail timed out; the reserved transfer remains pending.',
-      });
+      // Rail errors and ledger errors (for example a reservation released or reset while
+      // the rail call was in flight) must still complete the idempotency record.
+      const detail = error instanceof Error ? error.message : 'The simulated rail failed unexpectedly.';
+      if (transfer.status !== 'posted') {
+        try {
+          repository.release(reservationId);
+        } catch {
+          // The reservation is already gone; nothing is left to release.
+        }
+        transfer.status = 'failed';
+        transfer.statusHistory.push({ status: 'failed', createdAt: now().toISOString(), detail });
+      }
     }
     return createSubmissionResult(persistTransferResult(store, transfer), false);
   });
