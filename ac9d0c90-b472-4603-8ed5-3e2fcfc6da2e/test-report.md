@@ -1,0 +1,13 @@
+This round changed only README text. `node tests/check-docs.mjs` passed. Results from the prior round, on code unchanged since: `pnpm lint` and `pnpm typecheck` passed; `pnpm test` passed (13 files, 133 tests); `pnpm test:transfer-page` passed (7 tests); `pnpm exec playwright test tests/authorization.spec.ts` passed (desktop and mobile, keyboard). The full `pnpm test:e2e` suite was not run.
+
+1. Run the available focused pnpm test commands for the authorization contract, mock adapters and protected routes, including own versus cross-customer IDs, denied mutations without side effects, customer versus operations roles, and direct deep links.
+passed: `pnpm test` passed (133 tests) in the prior round on unchanged code. It covers own versus cross-customer IDs, denied mutations without side effects, customer versus operations roles, same-403 for missing and foreign IDs, and the guard deep-link tests. This round changed only README text.
+
+2. Run the available core-bank/ type-check, lint and relevant existing test scripts using the repository's documented pnpm commands; record any missing scaffold or commands rather than claiming they passed.
+passed: In the prior round, on unchanged code: `pnpm typecheck` passed, `pnpm lint` passed, `pnpm test` passed (13 files, 133 tests), `pnpm test:transfer-page` passed (7 tests). `node tests/check-docs.mjs` passed again this round after the README edit. The full `pnpm test:e2e` suite was not run.
+
+3. For any runnable frontend route changes, run the route tests and exercise unauthenticated and access-denied states with keyboard navigation in headless Chromium at desktop and mobile sizes; capture screenshots as local review artifacts. Report if the supplied checkout lacks a runnable frontend.
+passed: No product screen renders the 401 or 403 states. `pnpm exec playwright test tests/authorization.spec.ts` passed in headless Chromium at 1280x800 and 390x844. It drives the harness page by Tab and Enter and asserts 200, 403, 403 and 401, with no other customer's data shown. The spec and its eight screenshots are unchanged this round. The harness calls the contract directly.
+
+Frontend verification: captured
+Desktop and mobile screenshots of the 200, 403 and 401 states come from a harness page in headless Chromium, driven by keyboard. They were saved earlier and are unchanged this round. The harness is a review page, not a product screen, because no product route renders these states.
