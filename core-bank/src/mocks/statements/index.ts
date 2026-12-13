@@ -240,6 +240,7 @@ function formatSignedEur(minor: number): string {
 }
 
 function csvCell(value: string): string {
+  // eslint-disable-next-line no-control-regex
   const safeValue = /^[\u0000-\u0020\uFEFF]*[=+\-@]/.test(value) ? `'${value}` : value;
   return `"${safeValue.replaceAll('"', '""')}"`;
 }

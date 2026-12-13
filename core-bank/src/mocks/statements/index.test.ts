@@ -149,7 +149,7 @@ test('neutralizes formula-like text beginning with each spreadsheet trigger', ()
   assert.match(csv, /"'\+1\+1"/);
   assert.match(csv, /"'-1\+1"/);
   assert.match(csv, /"'@1\+1"/);
-  assert.match(csv, /"'  =1\+1"/);
+  assert.match(csv, /"' {2}=1\+1"/);
 });
 
 test('rejects invalid currencies and unsafe ledger values or totals', () => {
