@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { AuthError, createDemoAuthAdapter, DEMO_IDENTITIES } from "../auth.js";
 
 const MINUTE = 60_000;
