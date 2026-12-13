@@ -27,7 +27,7 @@ const freshStore = getStore();
 
 `src/auth/authorization.ts` provides the shared simulated-session contract for protected mock request boundaries: it returns `401 unauthenticated` for absent, malformed, signed-out, reset, or expired sessions and `403 access_denied` for role or ownership failures. Resource helpers compare the session with the owner on the stored resource and filter collections by stored owner. Resolve the current session from the session source on every request. No portal route uses the helpers yet, so they are ready for feature integrations but are not wired to a UI route.
 
-Authorization tests run with the fixture tests: `pnpm exec vitest run src/mocks/repository/index.test.ts src/auth/authorization.test.ts`. A browser check (`pnpm exec playwright test tests/authorization.spec.ts`) drives `tests/authorization-harness.html` by keyboard at desktop and mobile sizes; it is a review harness, not a product screen.
+The contract is applied at the account overview adapter, the transfer adapter and `guardRoute`; a missing ID and another customer's ID return the same `403`. Authorization tests run with the fixture tests: `pnpm exec vitest run src/mocks/repository/index.test.ts src/auth/authorization.test.ts`. A browser check (`pnpm exec playwright test tests/authorization.spec.ts`) drives `tests/authorization-harness.html` by keyboard at desktop and mobile sizes; it is a review harness, not a product screen.
 
 The e2e harness has its own reset, served only on a separate loopback control port (`CONTROL_PORT`, 4174). It restores initial balances, payees and reference reservations, and clears sessions.
 

@@ -2,8 +2,7 @@ import type { DemoSession } from '../mocks/repository/index.ts';
 
 export type AuthorizationFailure =
   | { status: 401; body: { error: 'unauthenticated' } }
-  | { status: 403; body: { error: 'access_denied' } }
-  | { status: 404; body: { error: 'not_found' } };
+  | { status: 403; body: { error: 'access_denied' } };
 
 export type AuthorizationResponse<T> =
   | { status: 200; body: T }
@@ -18,10 +17,6 @@ function unauthenticated(): AuthorizationFailure {
 
 function accessDenied(): AuthorizationFailure {
   return { status: 403, body: { error: 'access_denied' } };
-}
-
-function notFound(): AuthorizationFailure {
-  return { status: 404, body: { error: 'not_found' } };
 }
 
 function isDemoSession(value: unknown): value is DemoSession {
@@ -71,6 +66,14 @@ export function createAuthorizationContract(
       return resolveSession();
     },
 
+    requireCustomer(): AuthorizationResponse<DemoSession> {
+      return requireRole('customer');
+    },
+
+    requireOperations(): AuthorizationResponse<DemoSession> {
+      return requireRole('operations');
+    },
+
     customerCollection<T extends OwnedResource>(
       resources: readonly T[],
     ): AuthorizationResponse<T[]> {
@@ -90,9 +93,9 @@ export function createAuthorizationContract(
       const session = requireRole('customer');
       if (session.status !== 200) return session;
 
+      // A missing ID and another customer's ID return the same response so IDs cannot be probed.
       const resource = findStoredResource(id);
-      if (!resource) return notFound();
-      if (resource.customerId !== session.body.customerId) return accessDenied();
+      if (!resource || resource.customerId !== session.body.customerId) return accessDenied();
 
       return { status: 200, body: handle(resource) };
     },

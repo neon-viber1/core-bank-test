@@ -1,3 +1,4 @@
+import { createAuthorizationContract } from '../../auth/authorization.ts';
 import type { DemoSession, Money, RepositoryStore } from '../repository/index.ts';
 
 export type TransferPayload = {
@@ -159,11 +160,13 @@ function authorizeSession(
   if (!claims || session.customerId !== claims.customerId || session.role !== claims.role || session.expiresAt !== claims.expiresAt) {
     throw new TransferError('access_denied', failureMessages.access_denied!);
   }
-  if (session.role !== 'customer') {
-    throw new TransferError('access_denied', failureMessages.access_denied!);
-  }
-  if (!Number.isFinite(Date.parse(session.expiresAt)) || Date.parse(session.expiresAt) <= Date.now()) {
-    throw new TransferError('session_expired', failureMessages.session_expired!);
+  const now = new Date();
+  const result = createAuthorizationContract(() => session, () => now).requireCustomer();
+  if (result.status === 403) throw new TransferError('access_denied', failureMessages.access_denied!);
+  if (result.status === 401) {
+    const expiresAt = Date.parse(session.expiresAt);
+    const expired = Number.isFinite(expiresAt) && expiresAt <= now.getTime();
+    throw new TransferError(expired ? 'session_expired' : 'access_denied', failureMessages[expired ? 'session_expired' : 'access_denied']!);
   }
 }
 

@@ -164,3 +164,17 @@ test('re-reads the simulated session source and evaluates expiration on every re
   currentTime = new Date('2026-01-15T11:00:00.000Z');
   expect(authorization.requireSession().status).toBe(401);
 });
+
+test('returns the same denial for a missing ID and another customer ID so IDs cannot be probed', () => {
+  const store = createRepository().getStore();
+  const authorization = createAuthorizationContract(() => session('customer-ray-01'), () => now);
+  const find = (id: string) => store.accounts.find((account) => account.id === id);
+  let handled = 0;
+  const read = (id: string) => authorization.customerResourceRequest(id, find, () => (handled += 1));
+
+  const foreign = read('acct-checking-02');
+  const missing = read('acct-does-not-exist');
+  expect(missing).toEqual(foreign);
+  expect(missing).toEqual({ status: 403, body: { error: 'access_denied' } });
+  expect(handled).toBe(0);
+});
