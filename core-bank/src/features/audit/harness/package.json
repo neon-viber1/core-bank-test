@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --experimental-strip-types --test ../index.test.ts ../../../mocks/audit/index.test.ts ../../../mocks/repository/index.test.ts",
+    "test": "cd ../../../.. && pnpm test",
     "test:e2e": "playwright test",
     "lint": "cd ../../../.. && ./src/features/audit/harness/node_modules/.bin/eslint --max-warnings=0 --config src/features/audit/harness/eslint.config.js src/features/audit/*.ts src/features/audit/harness/*.ts src/features/audit/harness/e2e/*.ts src/mocks/audit/*.ts src/mocks/repository/*.ts",
     "typecheck": "tsc --noEmit"

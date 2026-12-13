@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { filterAuditRecords } from './index.ts';
 import type { AuditRecord } from '../../mocks/repository/index.ts';
 

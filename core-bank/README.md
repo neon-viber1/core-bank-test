@@ -1,39 +1,52 @@
-# Core Bank Mock Repository
+# Core Bank Simulation
 
-This folder contains a deterministic, in-memory fixture repository. It does not use external storage or connect to banking services.
+A standalone React and TypeScript shell for a fictional banking portal. All activity is simulated. Do not use real credentials or expect real banking or payment connections.
 
 ## Requirements
 
-- Node.js 22.6 or newer, for the built-in test runner and `--experimental-strip-types` support.
-- TypeScript 5.4 or newer to run the optional standalone typecheck with `--module preserve`. No package manifest or shared package configuration is required for the fixture tests.
+- Node.js `^22.22.2`, `^24.15.0`, or `>=26.0.0` (the supported versions declared by the locked dependencies)
+- pnpm 9.14.2 or newer
 
-## Run the fixture tests
+## Run locally
 
-From this folder, run:
-
-```sh
-node --experimental-strip-types --test src/mocks/repository/index.test.ts
-```
-
-## Typecheck
-
-With TypeScript available, typecheck the repository implementation from this folder:
+From this directory:
 
 ```sh
-tsc --noEmit --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/repository/index.ts
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-## Use and reset the repository
+Vite prints the local URL after the development server starts.
 
-`src/mocks/repository/index.ts` exports `getStore()` and `resetStore()` for the default in-memory repository, plus `createRepository()` for independent instances and `createFreshStore()` for a new fixture graph. Each reset replaces all nested fixture state and clears sessions. Callers must reacquire the store after reset.
+## Checks
+
+```sh
+pnpm test
+pnpm exec playwright install chromium
+pnpm test:e2e
+pnpm build
+```
+
+`pnpm test:e2e` runs the shell checks in Chromium at desktop and mobile sizes. Playwright stores test output under the project-local `test-results/` directory; set `PLAYWRIGHT_OUTPUT_DIR` to use a different writable location.
+
+## Shared mock contracts
+
+The interfaces in `src/shared/contracts.ts` define future boundaries for authentication/session, accounts and activity, beneficiaries, transfers, operations audit and simulation reset. `Money` in `src/shared/money.ts` represents EUR using safe-integer minor units; use `createMoney` to validate values. Demo sessions carry a customer ID, role and expiry. Payment statuses are `scheduled`, `pending`, `posted`, `failed`, `cancelled` and `reversed`, with timestamped transitions.
+
+These interfaces do not implement authentication, feature adapters, transfer processing or payment behavior. Future adapters must authorize every request against the session and object owner; use atomic, append-only double-entry postings that sum to zero per currency; reduce available balance for pending outbound payments while changing current balance only on posting; and scope transfer idempotency keys by customer, returning a conflict for a different payload.
+
+## Fixture repository
+
+`src/mocks/repository/index.ts` provides a deterministic in-memory fixture repository. It includes two synthetic customers, three masked accounts, two beneficiaries, an operations user and seeded identifiers such as `acct-checking-01`. `resetStore()` restores the same fixture state and clears simulated sessions. The repository is a fixture store, not an authorization boundary: consumers must enforce session ownership and payment invariants before changing or exposing data.
+
+Use `getStore()` and `resetStore()` for the default repository, or `createRepository()` for an independent instance. A reset replaces the full nested fixture graph, so callers should reacquire the store afterward:
 
 ```ts
 import { getStore, resetStore } from './src/mocks/repository/index.ts';
 
 const store = getStore();
-// Use store only in the mock simulation.
 resetStore();
 const freshStore = getStore();
 ```
 
-This repository is a fixture store, not an authorization boundary. Consumers must enforce session ownership and payment invariants before changing or exposing data.
+Run the application and its tests from `core-bank/` with the pnpm commands above. No external storage or banking services are used.

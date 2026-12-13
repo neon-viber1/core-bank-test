@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test, { beforeEach } from 'node:test';
+import { beforeEach, test } from 'vitest';
 import { getStore, resetStore, type DemoSession } from '../repository/index.ts';
 import { AuditAccessError, createAuditAdapter } from './index.ts';
 import * as authorityModule from './session-authority.ts';
