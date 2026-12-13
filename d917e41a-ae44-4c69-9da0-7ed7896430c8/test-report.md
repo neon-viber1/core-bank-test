@@ -1,0 +1,16 @@
+With Node v22.24.0 and pnpm 9.14.2, `pnpm test` passed 21 tests: 9 adapter, 2 format and 10 component. `pnpm typecheck` and `pnpm build` both passed. The existing repository test passed with `node --experimental-strip-types --test` (4 passed, 0 failed). I ran headless Chromium against the Vite dev server at 1440x1000 and 390x844. Balances rendered, there was no horizontal overflow and no page errors. Tab focused 'Try again' and Enter recovered from the error. The operations role showed 'Access denied'. The screenshots were compared visually with the attached Figma images. The base repository has no CI workflow and no lint script or config, so no lint ran.
+
+1. Run the existing focused pnpm adapter and component tests, including checking and savings, the 10000/7500 pending example, equal savings balances, masked output, customer isolation, expired session, unauthorized role, deterministic reset, and stale-response handling.
+passed: `pnpm test` passed 21 tests across 3 files. They cover checking 10000/7500 with the pending -2500, savings 20000/20000, masking, customer isolation, expired session, operations role, no session, deterministic reset, stale response after a session change, and exact money formatting.
+
+2. Run component tests for loading, empty accounts, empty activity, error and successful retry, access denial, announced feedback, and keyboard activation of retry.
+passed: The same `pnpm test` run includes 10 component tests: loading, empty accounts, empty activity, error then keyboard (Tab, Enter) retry success, access denial for expired/operations/no session, announced status text, and session change clearing data.
+
+3. Run the applicable existing TypeScript, lint and build checks from core-bank/; report any missing foundation or unavailable scripts rather than creating unrelated infrastructure.
+passed: `pnpm typecheck` (tsc --noEmit strict) and `pnpm build` (tsc plus vite build) both passed. No lint script, lint config or CI workflow exists in the base repository, so none was run or created.
+
+4. Where the existing app or feature test harness is runnable, use local headless Chromium to inspect desktop and mobile layouts, keyboard interaction, and accessible states, and capture screenshots as review artifacts. If neither is runnable, report the limitation and exercise the component through the available local test harness.
+passed: Headless Chromium against `vite` at 1440x1000 and 390x844: no horizontal overflow, no page errors, and the balances and masked numbers rendered. Tab reached 'Try again' and Enter recovered. The operations role showed 'Access denied'. Screenshots were saved and compared by eye with the attached Figma images.
+
+Frontend verification: captured
+Ran the real Vite app in headless Chromium and captured desktop, mobile and error-focus screenshots. They show masked accounts, distinct available and current EUR balances, activity with textual status, and keyboard retry. They match the attached Figma frames for cards and activity; the shell (sidebar, nav, New transfer button) and the Simulation chip are out of scope and not rendered.
