@@ -105,8 +105,8 @@ for (const target of localLinks) {
 }
 
 if (failures.length > 0) {
-  globalThis.console.error(failures.join('\n'));
+  process.stderr.write(`${failures.join('\n')}\n`);
   process.exitCode = 1;
 } else {
-  globalThis.console.log(`Documentation check passed: ${requiredSections.length} sections, ${requiredContent.length} content requirements, ${localLinks.length} local links.`);
+  process.stdout.write(`Documentation check passed: ${requiredSections.length} sections, ${requiredContent.length} content requirements, ${localLinks.length} local links.\n`);
 }

@@ -103,6 +103,12 @@ For each view, check the visible **Simulation** label, synthetic data and masked
 - **Sign-in and session recovery:** `src/features/auth/` is not mounted in the shell; open `/src/features/auth/index.html` (optionally with `?path=/accounts`) after `pnpm dev`. A protected path without a session redirects to `/sign-in?returnTo=<path>`; only in-app return paths are accepted.
 - **Account overview:** `src/features/account-overview/` renders masked checking and savings accounts, balances and recent activity from `src/mocks/accounts/adapter.ts` (`adapter.reset()` restores its fixtures). It is not mounted in the shell and is covered by colocated tests.
 
+## Statements feature
+
+`src/mocks/statements/index.ts` provides customer-owned account listing, UTC calendar-month statements and CSV downloads. After simulated sign-in, call `issueStatementSession(store, sessionData)` and pass the returned opaque capability to the statement page. The store retains only a frozen session record, not that capability, so reading or reconstructing records through `getStore()` cannot authorize a request. Authorization data is snapshotted at issuance, independent of when the statement service is created; newly issued sessions work immediately. Account ownership and expiry are checked on every statement read and download. The default service resolves the current repository on every request, so `resetStore()` revokes old capabilities while newly issued sessions can use the mounted service. Empty months have zero totals and cannot be downloaded. The standalone page mount is `src/features/statements/index.ts`; the app shell can call `mountStatementPage(root, { session })` and include `statements.css` when integrating it. The feature is not yet wired into `src/App.tsx`, so it remains independently mountable.
+
+Focused unit tests for the statement adapter and demo fixtures run with `pnpm test`. The headless browser checks live in `e2e/statements.spec.ts` and run with `pnpm test:e2e`; they open the standalone page at `/src/features/statements/demo.html` on the Vite server.
+
 ## Shared mock contracts
 
 `src/shared/contracts.ts` defines boundaries for authentication/session, accounts and activity, beneficiaries, transfers, operations audit and simulation reset. `Money` in `src/shared/money.ts` represents EUR using safe-integer minor units; use `createMoney` to validate values. Demo sessions carry a customer ID, role and expiry. Payment statuses are scheduled, pending, posted, failed, cancelled, and reversed, with timestamped transitions. The interfaces alone do not implement behavior.
@@ -110,8 +116,8 @@ For each view, check the visible **Simulation** label, synthetic data and masked
 ## Ownership and boundaries
 
 - App shell (`src/App.tsx`, `src/main.tsx`, styles) and shared package files (`package.json`, lockfile, configs, `src/shared/`): foundation.
-- Feature modules and their colocated tests: `src/features/` (`account-overview/`, `auth/`, `beneficiaries/`, `transfers/`).
-- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `repository/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
+- Feature modules and their colocated tests: `src/features/` (`account-overview/`, `auth/`, `beneficiaries/`, `statements/`, `transfers/`).
+- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `repository/`, `statements/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
 - Synthetic end-to-end harness: `tests/e2e/`.
 - Activity filtering and operations audit have no feature module in `src/features/` yet; those paths describe intended ownership.
 
