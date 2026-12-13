@@ -15,12 +15,13 @@ createServer(async (request, response) => {
     return;
   }
   let requestedPath = pathname === '/activity' || pathname.startsWith('/activity/')
-    ? '/dist/features/activity/index.html'
+    ? '/dist-activity/features/activity/index.html'
     : pathname;
-  if (pathname === '/e2e/fixture.html') requestedPath = '/dist/e2e/fixture.html';
-  requestedPath = requestedPath === '/' ? '/dist/features/activity/index.html' : requestedPath;
+  if (pathname === '/e2e/fixture.html') requestedPath = '/dist-activity/e2e/fixture.html';
+  if (requestedPath.startsWith('/dist/')) requestedPath = `/dist-activity/${requestedPath.slice('/dist/'.length)}`;
+  requestedPath = requestedPath === '/' ? '/dist-activity/features/activity/index.html' : requestedPath;
   let filename = path.resolve(root, `.${requestedPath}`);
-  const servedRoot = path.join(root, 'dist');
+  const servedRoot = path.join(root, 'dist-activity');
   if (!filename.startsWith(`${servedRoot}${path.sep}`)) {
     response.writeHead(403).end('Forbidden');
     return;
@@ -34,4 +35,4 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404).end('Not found');
   }
-}).listen(4173, '127.0.0.1');
+}).listen(Number(process.env.PORT ?? 4174), '127.0.0.1');

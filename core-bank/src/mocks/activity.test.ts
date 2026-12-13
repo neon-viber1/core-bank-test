@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { assert, test } from 'vitest';
 import { createFreshStore, type DemoSession, type RepositoryStore } from './repository/index.ts';
 import {
   ActivityAccessError,

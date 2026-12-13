@@ -4,7 +4,7 @@
     "module": "ES2022",
     "moduleResolution": "bundler",
     "strict": true,
-    "outDir": "dist",
+    "outDir": "dist-activity",
     "rootDir": ".",
     "rewriteRelativeImportExtensions": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],

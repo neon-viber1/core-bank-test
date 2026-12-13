@@ -1,19 +1,42 @@
 {
-  "name": "core-bank-activity",
+  "name": "core-bank-simulation",
   "private": true,
+  "version": "0.1.0",
   "type": "module",
+  "packageManager": "pnpm@9.14.2",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
+    "pnpm": ">=9.14.2"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && mkdir -p dist/features/activity dist/e2e && cp src/features/activity/index.html src/features/activity/styles.css dist/features/activity/ && cp e2e/fixtures/activity.html dist/e2e/fixture.html",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "build:activity": "tsc -p tsconfig.build.json && mkdir -p dist-activity/features/activity dist-activity/e2e && cp src/features/activity/index.html src/features/activity/styles.css dist-activity/features/activity/ && cp e2e/fixtures/activity.html dist-activity/e2e/fixture.html",
+    "serve:activity": "node tools/serve.mjs",
+    "preview": "vite preview --host 0.0.0.0",
     "lint": "eslint src e2e tools --max-warnings=0",
-    "test": "node --experimental-strip-types --test src/mocks/repository/index.test.ts src/mocks/activity.test.ts",
-    "e2e": "playwright test"
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "react": "latest",
+    "react-dom": "latest",
+    "vite": "latest"
   },
   "devDependencies": {
-    "@playwright/test": "^1.57.0",
-    "@types/node": "^22.15.30",
+    "@playwright/test": "latest",
+    "@testing-library/jest-dom": "latest",
+    "@testing-library/react": "latest",
+    "@testing-library/user-event": "latest",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@vitejs/plugin-react": "latest",
     "eslint": "^9.28.0",
+    "jsdom": "latest",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.34.1"
+    "typescript-eslint": "^8.34.1",
+    "vitest": "latest"
   }
 }
