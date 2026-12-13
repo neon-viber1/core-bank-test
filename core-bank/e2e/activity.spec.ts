@@ -87,7 +87,7 @@ async function expectNoHorizontalOverflow(page: import('@playwright/test').Page)
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test('captures layout screenshots and checks layout invariants (not a design comparison)', async ({ page }, testInfo) => {
+test('captures layout screenshots and checks layout invariants (local regression baseline, not a design comparison)', async ({ page }, testInfo) => {
   const artifactDirectory = process.env.SCREENSHOT_DIR ?? testInfo.outputPath('screenshots');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await startDemo(page);
@@ -95,10 +95,12 @@ test('captures layout screenshots and checks layout invariants (not a design com
   await expect(page.getByRole('link', { name: 'Coffee Shop' })).toHaveCount(2);
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: `${artifactDirectory}/core-bank-activity-desktop.png`, fullPage: true });
+  await expect(page).toHaveScreenshot('activity-desktop.png', { fullPage: true });
   await page.getByRole('link', { name: 'Coffee Shop' }).first().click();
   await expect(page.getByRole('heading', { name: 'Receipt' })).toBeFocused();
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: `${artifactDirectory}/core-bank-receipt-desktop.png`, fullPage: true });
+  await expect(page).toHaveScreenshot('receipt-desktop.png', { fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/e2e/fixture.html');
@@ -110,9 +112,11 @@ test('captures layout screenshots and checks layout invariants (not a design com
   const to = await page.getByLabel('To date').boundingBox();
   expect(from && to && Math.abs(from.x - to.x) < 2 && to.y > from.y).toBe(true);
   await page.screenshot({ path: `${artifactDirectory}/core-bank-activity-mobile.png`, fullPage: true });
+  await expect(page).toHaveScreenshot('activity-mobile.png', { fullPage: true });
   await page.getByRole('link', { name: 'Coffee Shop' }).first().click();
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: `${artifactDirectory}/core-bank-receipt-mobile.png`, fullPage: true });
+  await expect(page).toHaveScreenshot('receipt-mobile.png', { fullPage: true });
 });
 
 test('shows a receipt-specific error with retry instead of the activity list', async ({ page }) => {
