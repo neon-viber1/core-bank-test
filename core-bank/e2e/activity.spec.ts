@@ -87,7 +87,7 @@ async function expectNoHorizontalOverflow(page: import('@playwright/test').Page)
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test('captures filtered activity and a receipt on desktop and mobile', async ({ page }, testInfo) => {
+test('captures layout screenshots and checks layout invariants (not a design comparison)', async ({ page }, testInfo) => {
   const artifactDirectory = process.env.SCREENSHOT_DIR ?? testInfo.outputPath('screenshots');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await startDemo(page);
