@@ -1,3 +1,5 @@
+import { registerRepositoryAccess } from './internal.ts';
+
 export type Money = {
   minor: number;
   currency: 'EUR';
@@ -85,6 +87,32 @@ export type DemoSession = {
   expiresAt: string;
 };
 
+export type PaymentStatus =
+  | 'scheduled'
+  | 'pending'
+  | 'posted'
+  | 'failed'
+  | 'cancelled'
+  | 'reversed';
+
+export type PaymentTransition = {
+  status: PaymentStatus;
+  at: string;
+  description: string;
+};
+
+export type Payment = {
+  id: string;
+  customerId: string;
+  sourceAccountId: string;
+  beneficiaryId: string;
+  amount: Money;
+  idempotencyKey: string;
+  status: PaymentStatus;
+  scheduledFor?: string;
+  history: PaymentTransition[];
+};
+
 export type RepositoryStore = {
   customers: Customer[];
   accounts: Account[];
@@ -92,10 +120,11 @@ export type RepositoryStore = {
   beneficiaries: Beneficiary[];
   operationsUsers: OperationsUser[];
   sessions: DemoSession[];
+  payments: Payment[];
 };
 
 const fixtureTimestamp = '2026-01-15T10:00:00.000Z';
-const clearingAccountId = 'acct-clearing-eur';
+export const clearingAccountId = 'acct-clearing-eur';
 
 export function createFreshStore(): RepositoryStore {
   const customers: Customer[] = [
@@ -184,11 +213,16 @@ export function createFreshStore(): RepositoryStore {
       { id: 'user-operations-01', role: 'operations', displayName: 'Operations Demo' },
     ],
     sessions: [],
+    payments: [],
   };
 }
 
 export type MockRepository = {
+  authenticate: (customerId: string, oneTimeCode: string) => DemoSession;
   getStore: () => RepositoryStore;
+  getNow: () => string;
+  isActiveSession: (session: DemoSession) => boolean;
+  revokeSession: (session: DemoSession) => void;
   reset: () => RepositoryStore;
   post: (legs: PostingLeg[], options?: { description?: string; consumeReservationId?: string }) => LedgerPosting;
   reserve: (accountId: string, amount: Money) => LedgerReservation;
@@ -197,13 +231,36 @@ export type MockRepository = {
   reverse: (postingGroupId: string) => LedgerPosting;
 };
 
-export function createRepository(
-  options: { openingBalances?: Record<string, number> } = {},
-): MockRepository {
-  const openingBalances = { ...options.openingBalances };
+export type TestMockRepository = MockRepository & {
+  advanceTime: (milliseconds: number) => string;
+};
+
+export type PaymentLedgerRecord = {
+  reservationId?: string;
+  postingGroupId?: string;
+};
+
+const demoOneTimeCodes: Record<string, string> = {
+  'customer-ray-01': '246810',
+  'customer-mara-02': '135790',
+};
+const sessionLifetimeMilliseconds = 30 * 60 * 1000;
+
+export type RepositoryOptions = { openingBalances?: Record<string, number> };
+
+function createRepositoryWithAccess(
+  source: RepositoryOptions | RepositoryStore,
+  exposeClockControl: boolean,
+): MockRepository | TestMockRepository {
+  const providedStore: RepositoryStore | undefined = 'accounts' in source ? structuredClone(source) : undefined;
+  const openingBalances = { ...(providedStore ? {} : (source as RepositoryOptions).openingBalances) };
   let resetGeneration = 0n;
+  let currentTime = Date.parse(fixtureTimestamp);
+  let issuedSessions = new WeakSet<DemoSession>();
+  let activeSessions: DemoSession[] = [];
+  const paymentLedger = new Map<string, PaymentLedgerRecord>();
   const createInitialStore = (generation = 0n): RepositoryStore => {
-    const initialStore = createFreshStore();
+    const initialStore = providedStore ? structuredClone(providedStore) : createFreshStore();
     const initialLedgerEntries = initialStore.ledgerEntries.map((entry) => ({
       ...entry,
       amount: { ...entry.amount },
@@ -239,6 +296,9 @@ export function createRepository(
 
   let store = createInitialStore();
   let ledgerEntries: readonly LedgerEntry[] = freezeEntries(store.ledgerEntries);
+  const now = () => new Date(currentTime).toISOString();
+  // Independent repositories stamp ledger entries with their deterministic clock.
+  const ledgerNow = () => (exposeClockControl ? now() : new Date().toISOString());
   let setLedgerEntries = attachLedgerHistory(store, ledgerEntries);
   let reservations: LedgerReservation[] = [];
   let nextId = 1;
@@ -313,7 +373,7 @@ export function createRepository(
     }
 
     const postingGroupId = `posting-mock-${nextId}`;
-    const createdAt = new Date().toISOString();
+    const createdAt = ledgerNow();
     const entries = legs.map((leg, index) => freezeEntry({
       id: `ledger-mock-${nextId}-${index + 1}`,
       postingGroupId,
@@ -366,7 +426,7 @@ export function createRepository(
       id: `reservation-mock-${nextId}`,
       accountId,
       amount: { minor: amount.minor, currency: 'EUR' },
-      createdAt: new Date().toISOString(),
+      createdAt: ledgerNow(),
     });
     reservations = [...reservations, reservation];
     account.availableBalance = { minor: Number(available - BigInt(amount.minor)), currency: 'EUR' };
@@ -420,8 +480,53 @@ export function createRepository(
     return clonePosting(result);
   };
 
-  return {
-    getStore: () => cloneStoreForRead(store),
+  const revokeAll = () => {
+    issuedSessions = new WeakSet<DemoSession>();
+    activeSessions = [];
+  };
+
+  const advanceTime = (milliseconds: number): string => {
+    if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) {
+      throw new RangeError('Clock advancement must be a non-negative safe integer');
+    }
+    const nextTime = currentTime + milliseconds;
+    if (!Number.isSafeInteger(nextTime) || nextTime > 8_640_000_000_000_000) {
+      throw new RangeError('Clock advancement exceeds the supported range');
+    }
+    currentTime = nextTime;
+    return now();
+  };
+
+  const view = () => cloneStoreForRead(store, revokeAll);
+
+  const repository = {
+    authenticate: (customerId: string, oneTimeCode: string) => {
+      const isKnownCustomer = store.customers.some((customer) => customer.id === customerId);
+      if (!isKnownCustomer || demoOneTimeCodes[customerId] !== oneTimeCode) {
+        throw new Error('Demo sign-in credentials are invalid');
+      }
+      const session: DemoSession = Object.freeze({
+        customerId,
+        role: 'customer',
+        expiresAt: new Date(currentTime + sessionLifetimeMilliseconds).toISOString(),
+      });
+      issuedSessions.add(session);
+      activeSessions.push(session);
+      return session;
+    },
+    getStore: view,
+    getNow: now,
+    isActiveSession: (session: DemoSession) =>
+      Boolean(
+        session &&
+        issuedSessions.has(session) &&
+        activeSessions.includes(session) &&
+        Date.parse(session.expiresAt) > currentTime,
+      ),
+    revokeSession: (session: DemoSession) => {
+      issuedSessions.delete(session);
+      activeSessions = activeSessions.filter((activeSession) => activeSession !== session);
+    },
     post,
     reserve,
     release,
@@ -429,14 +534,35 @@ export function createRepository(
     reverse,
     reset: () => {
       resetGeneration += 1n;
+      currentTime = Date.parse(fixtureTimestamp);
+      revokeAll();
+      paymentLedger.clear();
       store = createInitialStore(resetGeneration);
       ledgerEntries = freezeEntries(store.ledgerEntries);
       setLedgerEntries = attachLedgerHistory(store, ledgerEntries);
       reservations = [];
       reversals.clear();
-      return cloneStoreForRead(store);
+      return view();
     },
   };
+
+  const exposedRepository = exposeClockControl
+    ? Object.assign(repository, { advanceTime })
+    : repository;
+
+  registerRepositoryAccess(exposedRepository, {
+    getMutableStore: () => store,
+    advanceTime,
+    paymentLedger,
+    postWithClearing: (legs, options) => postInternal(legs, options, true),
+  });
+  return Object.freeze(exposedRepository);
+}
+
+export function createRepository(
+  source: RepositoryOptions | RepositoryStore = {},
+): TestMockRepository {
+  return createRepositoryWithAccess(source, true) as TestMockRepository;
 }
 
 function validateLegs(legs: PostingLeg[]): void {
@@ -495,7 +621,7 @@ function clonePosting(posting: LedgerPosting): LedgerPosting {
   };
 }
 
-function cloneStoreForRead(store: RepositoryStore): RepositoryStore {
+function cloneStoreForRead(store: RepositoryStore, onSessionsReplaced: () => void): RepositoryStore {
   const snapshot = {} as RepositoryStore;
   Object.defineProperties(snapshot, {
     customers: {
@@ -517,6 +643,10 @@ function cloneStoreForRead(store: RepositoryStore): RepositoryStore {
       enumerable: true,
       get: () => store.ledgerEntries,
     },
+    payments: {
+      enumerable: true,
+      get: () => [],
+    },
     beneficiaries: {
       enumerable: true,
       get: () => store.beneficiaries,
@@ -536,13 +666,18 @@ function cloneStoreForRead(store: RepositoryStore): RepositoryStore {
       get: () => store.sessions,
       set: (sessions: DemoSession[]) => {
         store.sessions = sessions;
+        onSessionsReplaced();
       },
     },
   });
   return snapshot;
 }
 
-const defaultRepository = createRepository();
+const defaultRepository = createRepositoryWithAccess({}, false) as MockRepository;
+
+export function getRepository(): MockRepository {
+  return defaultRepository;
+}
 
 export function getStore(): RepositoryStore {
   return defaultRepository.getStore();

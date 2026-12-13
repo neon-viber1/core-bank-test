@@ -2,6 +2,7 @@ import { describe, expect, it, test } from 'vitest';
 import {
   createFreshStore,
   createRepository,
+  getRepository,
   getReservations as getSharedReservations,
   getStore as getSharedStore,
   LedgerError,
@@ -38,6 +39,7 @@ describe('mock fixture repository', () => {
     expect(store.beneficiaries).toHaveLength(2);
     expect(store.operationsUsers).toHaveLength(1);
     expect(store.sessions).toHaveLength(0);
+    expect(store.payments).toHaveLength(0);
 
     for (const account of store.accounts) {
       expect(customerIds.has(account.customerId)).toBe(true);
@@ -97,9 +99,30 @@ describe('mock fixture repository', () => {
     expect(first.getStore().accounts[0]).not.toBe(second.getStore().accounts[0]);
 
     first.getStore().accounts[0]!.currentBalance.minor = 1;
+    expect(first.getStore().accounts[0]!.currentBalance.minor).toBe(250_000);
     expect(second.getStore().accounts[0]!.currentBalance.minor).toBe(250_000);
+    expect('createSession' in first).toBe(false);
+    expect('advanceTime' in getRepository()).toBe(false);
+    expect(Object.isFrozen(getRepository())).toBe(true);
   });
 
+  it('reset discards sessions and restores the deterministic clock', () => {
+    const repository = createRepository();
+    const session = repository.authenticate('customer-ray-01', '246810');
+    expect(repository.isActiveSession(session)).toBe(true);
+    expect(repository.getStore().sessions).toEqual([]);
+    repository.advanceTime(60_000);
+    expect(repository.getNow()).toBe('2026-01-15T10:01:00.000Z');
+
+    repository.reset();
+    expect(repository.isActiveSession(session)).toBe(false);
+    expect(repository.getNow()).toBe('2026-01-15T10:00:00.000Z');
+    repository.reserve('acct-checking-01', { minor: 2_500, currency: 'EUR' });
+    expect(repository.post([
+      { accountId: 'acct-checking-01', amount: { minor: -100, currency: 'EUR' } },
+      { accountId: 'acct-checking-02', amount: { minor: 100, currency: 'EUR' } },
+    ]).entries[0]!.createdAt).toBe('2026-01-15T10:00:00.000Z');
+  });
 });
 
 test('account snapshots cannot alter balances trusted by ledger postings', () => {

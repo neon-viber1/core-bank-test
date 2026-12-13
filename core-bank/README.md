@@ -19,6 +19,8 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 
 The repository also exports shared `post()`, `reserve()`, `release()`, `getReservations()` and `reverse()` ledger operations for the default store; `createRepository()` returns an independent store with the same operations.
 
+`createRepository()` returns an independent store with the same operations. Authenticate the synthetic customers with `repository.authenticate(customerId, oneTimeCode)` (`246810` for Ray, `135790` for Mara) and revoke a session with `repository.revokeSession(session)`; reset revokes every issued session. Store snapshots redact payment records. Independent repositories (and `getRepository()` for the default one) keep a deterministic UTC clock starting at `2026-01-15T10:00:00.000Z`; the test-only `advanceTime(milliseconds)` exists only on `createRepository()` instances, and reset restores the clock. Ledger timestamps come from this clock.
+
 ## Activity feature
 
 The activity feature uses the resettable mock repository. The foundation shell does not register feature routes yet, so the feature runs in a standalone local harness. Build and start it:
@@ -36,6 +38,7 @@ Run the feature checks with `pnpm typecheck`, `pnpm test` and `pnpm test:e2e`. T
 `pnpm test:e2e` runs the shell and activity checks in Chromium at desktop and mobile sizes.
 
 The activity and receipt pages reuse the portal shell's top navigation (brand, primary links with Activity as the current page, profile chip and Simulation banner), following the December 7, 2026 team decision to replace the sidebar with a top navbar. Their list and receipt styling was compared once, by hand, against the exported Figma frames 02 Account overview (Recent activity list), 04 Transfer receipt and 05 Mobile overview: name, status and right-aligned amount per row, white rounded cards, a status chip, label/value rows and a teal primary button. Remaining deviations: the frames' sidebar is replaced by the top navbar; rows add a date and masked account line and a plain-language status explanation; the receipt shows the fixture's transaction ID, account, date and description instead of the transfer receipt's From/To/Reference fields; the filter form and pagination are not in the frames. The screenshots in `e2e/activity.spec.ts-snapshots/` are regression baselines of this reviewed layout, not an automated design comparison.
+
 
 ## Fixture reset example
 
@@ -125,6 +128,20 @@ For each view, check the visible **Simulation** label, synthetic data and masked
 - **Sign-in and session recovery:** `src/features/auth/` is not mounted in the shell; open `/src/features/auth/index.html` (optionally with `?path=/accounts`) after `pnpm dev`. A protected path without a session redirects to `/sign-in?returnTo=<path>`; only in-app return paths are accepted.
 - **Account overview:** `src/features/account-overview/` renders masked checking and savings accounts, balances and recent activity from `src/mocks/accounts/adapter.ts` (`adapter.reset()` restores its fixtures). It is not mounted in the shell and is covered by colocated tests.
 
+## Statements feature
+
+`src/mocks/statements/index.ts` provides customer-owned account listing, UTC calendar-month statements and CSV downloads. After simulated sign-in, call `issueStatementSession(store, sessionData)` and pass the returned opaque capability to the statement page. The store retains only a frozen session record, not that capability, so reading or reconstructing records through `getStore()` cannot authorize a request. Authorization data is snapshotted at issuance, independent of when the statement service is created; newly issued sessions work immediately. Account ownership and expiry are checked on every statement read and download. The default service resolves the current repository on every request, so `resetStore()` revokes old capabilities while newly issued sessions can use the mounted service. Empty months have zero totals and cannot be downloaded. The standalone page mount is `src/features/statements/index.ts`; the app shell can call `mountStatementPage(root, { session })` and include `statements.css` when integrating it. The feature is not yet wired into `src/App.tsx`, so it remains independently mountable.
+
+Focused unit tests for the statement adapter and demo fixtures run with `pnpm test`. The headless browser checks live in `e2e/statements.spec.ts` and run with `pnpm test:e2e`; they open the standalone page at `/src/features/statements/demo.html` on the Vite server.
+
+## Payment lifecycle
+
+`src/mocks/payments/index.ts` exports `createPaymentService(repository?)` for simulated submissions, due processing, settlement, cancellation, reversal, and owner-authorized payment history. Due processing requires an active customer session and processes only that customer's due payments. Customer payment reads and mutations require the active owner session. Omitting the repository uses the default resettable mock. Immediate submissions reserve available funds in pending status; future payments reserve when they become due. Scheduled times require valid calendar dates and no finer precision than milliseconds. Reservations, settlement and reversal use the shared repository ledger: settlement consumes the reservation with a balanced posting against the clearing account, cancellation and failure release it, and reversal appends compensating entries. Payment references and transition history are synthetic and reset with the repository.
+
+`src/features/payments/history.ts` exports `mountPaymentHistory(root, options)` as a framework-independent payment history view. It renders each status as text with ordered timestamps and exposes cancellation with a native keyboard-operable button only while scheduled or pending. Supply owner-authorized service methods through the options callbacks.
+
+Payment records and live sessions are available only through the authorized payment service and authentication methods. The payment-history view tests run with `pnpm test`; the headless Chromium check is `node src/features/payments/history.browser.test.mjs`.
+
 ## Shared mock contracts
 
 `src/shared/contracts.ts` defines boundaries for authentication/session, accounts and activity, beneficiaries, transfers, operations audit and simulation reset. `Money` in `src/shared/money.ts` represents EUR using safe-integer minor units; use `createMoney` to validate values. Demo sessions carry a customer ID, role and expiry. Payment statuses are scheduled, pending, posted, failed, cancelled, and reversed, with timestamped transitions. The interfaces alone do not implement behavior.
@@ -132,8 +149,8 @@ For each view, check the visible **Simulation** label, synthetic data and masked
 ## Ownership and boundaries
 
 - App shell (`src/App.tsx`, `src/main.tsx`, styles) and shared package files (`package.json`, lockfile, configs, `src/shared/`): foundation.
-- Feature modules and their colocated tests: `src/features/` (`account-overview/`, `auth/`, `beneficiaries/`, `transfers/`).
-- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `repository/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
+- Feature modules and their colocated tests: `src/features/` (`account-overview/`, `auth/`, `beneficiaries/`, `statements/`, `transfers/`).
+- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `repository/`, `statements/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
 - Synthetic end-to-end harness: `tests/e2e/`.
 - Activity filtering and operations audit have no feature module in `src/features/` yet; those paths describe intended ownership.
 
