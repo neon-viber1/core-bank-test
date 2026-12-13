@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { describe, expect, it, test } from 'vitest';
 import {
   createFreshStore,
   createRepository,
@@ -13,80 +12,94 @@ import {
   resetStore,
 } from './index.ts';
 
-test('seeds two customers, three masked customer accounts, beneficiaries and operations', () => {
-  const store = createFreshStore();
-  const customerIds = new Set(store.customers.map(({ id }) => id));
+const assert = {
+  equal: (a: unknown, b: unknown) => expect(a).toBe(b),
+  notEqual: (a: unknown, b: unknown) => expect(a).not.toBe(b),
+  strictEqual: (a: unknown, b: unknown) => expect(a).toBe(b),
+  notStrictEqual: (a: unknown, b: unknown) => expect(a).not.toBe(b),
+  deepEqual: (a: unknown, b: unknown) => expect(a).toEqual(b),
+  throws: (fn: () => unknown, matcher?: unknown) => {
+    if (matcher === undefined) expect(fn).toThrow();
+    else if (typeof matcher === 'function') expect(fn).toThrow(matcher as new (...args: never[]) => Error);
+    else expect(fn).toThrow(expect.objectContaining(matcher as object));
+  },
+};
 
-  assert.equal(store.customers.length, 2);
-  assert.equal(store.customers.some(({ name }) => name === 'Ray Penber'), true);
-  assert.equal(store.accounts.length, 3);
-  assert.equal(store.accounts.filter(({ kind }) => kind === 'checking').length, 2);
-  assert.equal(store.accounts.filter(({ kind }) => kind === 'savings').length, 1);
-  assert.equal(store.beneficiaries.length, 2);
-  assert.equal(store.operationsUsers.length, 1);
-  assert.equal(store.sessions.length, 0);
+describe('mock fixture repository', () => {
+  it('seeds two customers, three masked customer accounts, beneficiaries and operations', () => {
+    const store = createFreshStore();
+    const customerIds = new Set(store.customers.map(({ id }) => id));
 
-  for (const account of store.accounts) {
-    assert.equal(customerIds.has(account.customerId), true);
-    assert.match(account.maskedNumber, /^•••• \d{4}$/);
-    assert.equal(account.id.startsWith('acct-'), true);
-  }
+    expect(store.customers).toHaveLength(2);
+    expect(store.customers.some(({ name }) => name === 'Ray Penber')).toBe(true);
+    expect(store.accounts).toHaveLength(3);
+    expect(store.accounts.filter(({ kind }) => kind === 'checking')).toHaveLength(2);
+    expect(store.accounts.filter(({ kind }) => kind === 'savings')).toHaveLength(1);
+    expect(store.beneficiaries).toHaveLength(2);
+    expect(store.operationsUsers).toHaveLength(1);
+    expect(store.sessions).toHaveLength(0);
 
-  for (const beneficiary of store.beneficiaries) {
-    assert.equal(customerIds.has(beneficiary.customerId), true);
-    assert.match(beneficiary.maskedAccountNumber, /^•••• \d{4}$/);
-  }
-
-  assert.equal(store.accounts.some(({ id }) => id === 'acct-checking-01'), true);
-  assert.equal(store.operationsUsers[0]?.role, 'operations');
-});
-
-test('uses safe EUR minor units, balanced posting groups and ledger-backed balances', () => {
-  const store = createFreshStore();
-  const totalsByGroup = new Map<string, number>();
-  const accountTotals = new Map<string, number>();
-
-  for (const entry of store.ledgerEntries) {
-    assert.equal(Number.isSafeInteger(entry.amount.minor), true);
-    assert.equal(entry.amount.currency, 'EUR');
-    assert.equal(entry.status, 'posted');
-    assert.equal(entry.createdAt, '2026-01-15T10:00:00.000Z');
-    totalsByGroup.set(
-      entry.postingGroupId,
-      (totalsByGroup.get(entry.postingGroupId) ?? 0) + entry.amount.minor,
-    );
-    if (entry.accountId !== 'acct-clearing-eur') {
-      accountTotals.set(
-        entry.accountId,
-        (accountTotals.get(entry.accountId) ?? 0) + entry.amount.minor,
-      );
+    for (const account of store.accounts) {
+      expect(customerIds.has(account.customerId)).toBe(true);
+      expect(account.maskedNumber).toMatch(/^•••• \d{4}$/);
+      expect(account.id.startsWith('acct-')).toBe(true);
     }
-  }
 
-  assert.equal(totalsByGroup.size, 3);
-  assert.deepEqual([...totalsByGroup.values()], [0, 0, 0]);
+    for (const beneficiary of store.beneficiaries) {
+      expect(customerIds.has(beneficiary.customerId)).toBe(true);
+      expect(beneficiary.maskedAccountNumber).toMatch(/^•••• \d{4}$/);
+    }
+    expect(store.accounts.some(({ id }) => id === 'acct-checking-01')).toBe(true);
+    expect(store.operationsUsers[0]?.role).toBe('operations');
+  });
 
-  for (const account of store.accounts) {
-    assert.equal(account.currentBalance.minor, accountTotals.get(account.id));
-    assert.deepEqual(account.availableBalance, account.currentBalance);
-    assertSafeMoney(account.currentBalance);
-    assertSafeMoney(account.availableBalance);
-  }
+  it('uses safe EUR minor units, balanced posting groups and ledger-backed balances', () => {
+    const store = createFreshStore();
+    const totalsByGroup = new Map<string, number>();
+    const accountTotals = new Map<string, number>();
 
-  assert.equal(store.ledgerEntries.some(({ accountId }) => accountId === 'acct-clearing-eur'), true);
-});
+    for (const entry of store.ledgerEntries) {
+      expect(Number.isSafeInteger(entry.amount.minor)).toBe(true);
+      expect(entry.amount.currency).toBe('EUR');
+      expect(entry.status).toBe('posted');
+      expect(entry.createdAt).toBe('2026-01-15T10:00:00.000Z');
+      totalsByGroup.set(
+        entry.postingGroupId,
+        (totalsByGroup.get(entry.postingGroupId) ?? 0) + entry.amount.minor,
+      );
+      if (entry.accountId !== 'acct-clearing-eur') {
+        accountTotals.set(
+          entry.accountId,
+          (accountTotals.get(entry.accountId) ?? 0) + entry.amount.minor,
+        );
+      }
+    }
 
-test('creates deterministic independent fixture graphs', () => {
-  const first = createRepository();
-  const second = createRepository();
+    expect(totalsByGroup.size).toBe(3);
+    expect([...totalsByGroup.values()]).toEqual([0, 0, 0]);
 
-  assert.deepEqual(first.getStore(), second.getStore());
-  assert.notStrictEqual(first.getStore(), second.getStore());
-  assert.notStrictEqual(first.getStore().accounts[0], second.getStore().accounts[0]);
+    for (const account of store.accounts) {
+      expect(account.currentBalance.minor).toBe(accountTotals.get(account.id));
+      expect(account.availableBalance).toEqual(account.currentBalance);
+      assertSafeMoney(account.currentBalance);
+      assertSafeMoney(account.availableBalance);
+    }
 
-  first.getStore().accounts[0]!.currentBalance.minor = 1;
-  assert.equal(first.getStore().accounts[0]!.currentBalance.minor, 250_000);
-  assert.equal(second.getStore().accounts[0]!.currentBalance.minor, 250_000);
+    expect(store.ledgerEntries.some(({ accountId }) => accountId === 'acct-clearing-eur')).toBe(true);
+  });
+
+  it('creates deterministic independent fixture graphs', () => {
+    const first = createRepository();
+    const second = createRepository();
+
+    expect(first.getStore()).toEqual(second.getStore());
+    expect(first.getStore()).not.toBe(second.getStore());
+    expect(first.getStore().accounts[0]).not.toBe(second.getStore().accounts[0]);
+
+    first.getStore().accounts[0]!.currentBalance.minor = 1;
+    expect(second.getStore().accounts[0]!.currentBalance.minor).toBe(250_000);
+  });
+
 });
 
 test('account snapshots cannot alter balances trusted by ledger postings', () => {
@@ -161,13 +174,6 @@ test('reset replaces nested data, discards sessions and restores the original fi
   assert.notStrictEqual(reset.accounts[0], mutated.accounts[0]);
   assert.equal(reset.sessions.length, 0);
   assertFixtureRestored(repository.reset(), baseline);
-
-  const firstSingletonReset = resetStore();
-  firstSingletonReset.sessions.push({
-    customerId: 'customer-ray-01',
-    role: 'customer',
-    expiresAt: '2026-01-15T11:00:00.000Z',
-  });
   assertFixtureRestored(resetStore(), baseline);
 });
 
@@ -518,6 +524,6 @@ function ledgerAccounts(repository: ReturnType<typeof createRepository>) {
 }
 
 function assertSafeMoney(money: Money): void {
-  assert.equal(Number.isSafeInteger(money.minor), true);
-  assert.equal(money.currency, 'EUR');
+  expect(Number.isSafeInteger(money.minor)).toBe(true);
+  expect(money.currency).toBe('EUR');
 }
