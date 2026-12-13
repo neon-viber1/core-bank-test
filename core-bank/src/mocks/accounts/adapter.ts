@@ -1,3 +1,4 @@
+import { createAuthorizationContract } from '../../auth/authorization.ts';
 import { getStore, type DemoSession, type Money } from '../repository/index.ts';
 
 export type ActivityStatus = 'pending' | 'posted';
@@ -106,11 +107,11 @@ export function createAccountOverviewAdapter(
   let failures = 0;
 
   const authorize = (session: DemoSession | null): string => {
-    const expires = session ? Date.parse(session.expiresAt) : NaN;
-    if (!session || session.role !== 'customer' || !Number.isFinite(expires) || expires <= now()) {
+    const result = createAuthorizationContract(() => session, () => new Date(now())).requireCustomer();
+    if (result.status !== 200) {
       throw new OverviewError('access-denied', 'You do not have access to these accounts.');
     }
-    return session.customerId;
+    return result.body.customerId;
   };
 
   return {

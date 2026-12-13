@@ -8,6 +8,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: true,
     include: ['src/**/*.test.{ts,tsx}', 'tests/*.test.ts'],
-    exclude: ['src/features/transfers/*.test.ts', 'e2e/**', 'tests/e2e/**', 'node_modules/**', 'dist/**', 'dist-activity/**'],
+    // transfer-page.test.ts launches Chromium; run it with `pnpm test:transfer-page`.
+    exclude: [...(process.env.TRANSFER_PAGE_TESTS ? [] : ['src/features/transfers/transfer-page.test.ts']), 'e2e/**', 'tests/e2e/**', 'node_modules/**', 'dist/**', 'dist-activity/**'],
   },
 });

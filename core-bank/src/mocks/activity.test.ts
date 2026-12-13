@@ -82,7 +82,7 @@ test('sorts equal dates by ID, pages after filtering and clamps pages to the ava
   const { adapter, session, store } = createFixture();
   const sameDate = store.ledgerEntries[11]!;
   const duplicateDate = { ...sameDate, id: 'txn-00', createdAt: '2026-01-12T12:00:00.000Z' };
-  store.ledgerEntries.push(duplicateDate);
+  store.ledgerEntries = [...store.ledgerEntries, duplicateDate];
   const all = adapter.list(session);
   assert.equal(all.total, 14);
   assert.equal(all.items.length, 10);
@@ -102,10 +102,11 @@ test('sorts equal dates by ID, pages after filtering and clamps pages to the ava
 test('filters by account while retaining scheduled and cancelled records when status is unfiltered', () => {
   const { adapter, session, store } = createFixture();
   const first = store.ledgerEntries[0]!;
-  store.ledgerEntries.push(
+  store.ledgerEntries = [
+    ...store.ledgerEntries,
     { ...first, id: 'txn-scheduled', status: 'scheduled', createdAt: '2026-01-31T12:00:00.000Z' } as unknown as typeof first,
     { ...first, id: 'txn-cancelled', status: 'cancelled', createdAt: '2026-01-30T12:00:00.000Z' } as unknown as typeof first,
-  );
+  ];
   const unfiltered = adapter.list(session, { accountId: 'acct-checking-01' });
   assert.equal(unfiltered.total, 14);
   const rows = unfiltered.items;

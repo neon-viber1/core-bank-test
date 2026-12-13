@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { createFreshStore, type DemoSession } from '../../mocks/repository/index.ts';
 import { createIdempotencyKeyManager, createMockTransferAdapter, getStoreIdempotencyKeys, type TransferPayload } from '../../mocks/transfers/adapter.ts';
 import { createTransferPayload, formatEuro, parseEuroAmount, validateTransfer, type TransferValues } from './transfer.ts';
@@ -10,6 +10,11 @@ const completeValues: TransferValues = {
   amount: '25.00',
   reference: 'Rent',
 };
+
+// Named sub-steps run sequentially inside one Vitest test.
+async function step(_name: string, run: () => unknown): Promise<void> {
+  await run();
+}
 
 function createSession(customerId = 'customer-ray-01', role: DemoSession['role'] = 'customer', expiresAt = new Date(Date.now() + 60_000).toISOString()) {
   const store = createFreshStore();
@@ -161,9 +166,9 @@ test('registered customer sessions cannot be mutated to another customer', async
   }), { code: 'access_denied' });
 });
 
-test('session expiry and access denial take precedence over replay after an ambiguous timeout', async (context) => {
+test('session expiry and access denial take precedence over replay after an ambiguous timeout', async () => {
   for (const outcome of ['session_expired', 'access_denied'] as const) {
-    await context.test(outcome, async () => {
+    await step(outcome, async () => {
       const { store, session } = createSession();
       const adapter = createMockTransferAdapter({ store, timeoutOnce: true });
       const payload = createTransferPayload(completeValues);
@@ -177,42 +182,52 @@ test('session expiry and access denial take precedence over replay after an ambi
   }
 });
 
-test('rejects missing, expired, non-customer, and unregistered sessions', async (context) => {
+test('rejects missing, expired, non-customer, and unregistered sessions', async () => {
   const payload = createTransferPayload(completeValues);
-  await context.test('missing session', async () => {
+  await step('missing session', async () => {
     const { store } = createSession();
     const adapter = createMockTransferAdapter({ store });
     await assert.rejects(adapter.submit({ session: undefined as unknown as DemoSession, idempotencyKey: 'missing', payload }), { code: 'access_denied' });
   });
-  await context.test('expired session', async () => {
+  await step('expired session', async () => {
     const { store, session } = createSession('customer-ray-01', 'customer', new Date(Date.now() - 1_000).toISOString());
     const adapter = createMockTransferAdapter({ store });
     await assert.rejects(adapter.submit({ session, idempotencyKey: 'expired', payload }), { code: 'session_expired' });
   });
-  await context.test('operations role', async () => {
+  await step('operations role', async () => {
     const { store, session } = createSession('customer-ray-01', 'operations');
     const adapter = createMockTransferAdapter({ store });
     await assert.rejects(adapter.submit({ session, idempotencyKey: 'operations', payload }), { code: 'access_denied' });
   });
-  await context.test('unregistered session', async () => {
+  await step('expired operations session is still access_denied', async () => {
+    const { store, session } = createSession('customer-ray-01', 'operations', new Date(Date.now() - 1_000).toISOString());
+    const adapter = createMockTransferAdapter({ store });
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'ops-expired', payload }), { code: 'access_denied' });
+  });
+  await step('invalid expiry is session_expired', async () => {
+    const { store, session } = createSession('customer-ray-01', 'customer', 'not-a-date');
+    const adapter = createMockTransferAdapter({ store });
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'bad-expiry', payload }), { code: 'session_expired' });
+  });
+  await step('unregistered session', async () => {
     const { store, session } = createSession();
     const adapter = createMockTransferAdapter({ store });
     await assert.rejects(adapter.submit({ session: { ...session }, idempotencyKey: 'forged', payload }), { code: 'access_denied' });
   });
 });
 
-test('rejects cross-customer accounts and beneficiaries', async (context) => {
+test('rejects cross-customer accounts and beneficiaries', async () => {
   const { store, session } = createSession();
   const adapter = createMockTransferAdapter({ store });
-  await context.test('foreign source account', async () => {
+  await step('foreign source account', async () => {
     const payload = { ...createTransferPayload(completeValues), sourceAccountId: 'acct-checking-02' };
     await assert.rejects(adapter.submit({ session, idempotencyKey: 'foreign-source', payload }), { code: 'access_denied' });
   });
-  await context.test('foreign beneficiary', async () => {
+  await step('foreign beneficiary', async () => {
     const payload = { ...createTransferPayload(completeValues), beneficiaryId: 'beneficiary-mara-01' };
     await assert.rejects(adapter.submit({ session, idempotencyKey: 'foreign-beneficiary', payload }), { code: 'access_denied' });
   });
-  await context.test('replay after ownership changes', async () => {
+  await step('replay after ownership changes', async () => {
     const payload = createTransferPayload(completeValues);
     await adapter.submit({ session, idempotencyKey: 'ownership-changed', payload });
     store.accounts.find((item) => item.id === payload.sourceAccountId)!.customerId = 'customer-mara-02';
@@ -220,17 +235,17 @@ test('rejects cross-customer accounts and beneficiaries', async (context) => {
   });
 });
 
-test('prevents insufficient-funds transfer without changing balances', async (context) => {
+test('prevents insufficient-funds transfer without changing balances', async () => {
   const { store, session } = createSession();
   const adapter = createMockTransferAdapter({ store });
   const account = store.accounts.find((item) => item.id === 'acct-checking-01')!;
   const payload = createTransferPayload({ ...completeValues, amount: '2501.00' });
-  await context.test('actual available balance check', async () => {
+  await step('actual available balance check', async () => {
     await assert.rejects(adapter.submit({ session, idempotencyKey: 'too-large', payload }), { code: 'insufficient_funds' });
     assert.equal(account.availableBalance.minor, 250_000);
     assert.equal(account.currentBalance.minor, 250_000);
   });
-  await context.test('selected simulated failure', async () => {
+  await step('selected simulated failure', async () => {
     await assert.rejects(adapter.submit({ session, idempotencyKey: 'selected-failure', payload: createTransferPayload(completeValues), outcome: 'insufficient_funds' }), { code: 'insufficient_funds' });
     assert.equal(account.availableBalance.minor, 250_000);
   });

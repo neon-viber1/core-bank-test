@@ -1,7 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- Playwright page handle is loaded dynamically in this node:test suite */
+// @vitest-environment node
+/* eslint-disable @typescript-eslint/no-explicit-any -- Playwright page handle is loaded dynamically in this suite */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import test, { after, before } from 'node:test';
+import { afterAll as after, beforeAll as before, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 
 // Mount-boundary regression tests. They run the real page module in headless Chromium through a

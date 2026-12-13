@@ -8,14 +8,16 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 
 - **Prerequisites:** Node.js `^22.22.2`, `^24.15.0` or `>=26.0.0`, and pnpm 9.14.2 or newer.
 - **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev` (Vite prints the local URL). The shell shows a top-menu navbar, the **Simulation** banner and placeholders for the other sections, with a link to the beneficiary page. Sign-in, accounts and transfers are not mounted in it; they are standalone pages or components (see below).
-- **Checks:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest), `pnpm test:transfers` (`node:test`, Node.js 22.6 or newer), `pnpm exec playwright install chromium` then `pnpm test:e2e` (shell, sign-in and beneficiary checks in Chromium at desktop and mobile sizes), and `pnpm build`. Playwright output goes to `test-results/`; set `PLAYWRIGHT_OUTPUT_DIR` to change it and `SCREENSHOT_DIR` for the beneficiary screenshots.
+- **Checks:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest, including the transfer tests), `pnpm exec playwright install chromium` then `pnpm test:e2e` (shell, sign-in and beneficiary checks in Chromium at desktop and mobile sizes), and `pnpm build`. Playwright output goes to `test-results/`; set `PLAYWRIGHT_OUTPUT_DIR` to change it and `SCREENSHOT_DIR` for the beneficiary screenshots.
 - **Documentation check** from the repository root: `node core-bank/tests/check-docs.mjs`.
-- **Mock repository tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository`. **Transfer tests** use `node:test`: `node --experimental-strip-types --test src/features/transfers/transfer.test.ts`. The Vitest configuration excludes those files and `tests/e2e`.
+- **Mock repository tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository`. **Transfer tests** run with Vitest (`pnpm test:transfers`); the browser-based `transfer-page.test.ts` needs Chromium and is excluded from `pnpm test`, so run it with `pnpm test:transfer-page`. The Vitest configuration excludes the Playwright specs in `e2e` and `tests/e2e`.
 - **Synthetic end-to-end harness:** a self-contained demo with its own mock server, described in [tests/e2e/README.md](tests/e2e/README.md). From `core-bank/`: `pnpm --dir tests/e2e install`, `pnpm --dir tests/e2e exec playwright install chromium`, `pnpm --dir tests/e2e build`, `pnpm --dir tests/e2e test`. To open it manually, run `pnpm --dir tests/e2e start` and visit `http://127.0.0.1:4173`.
 
 ### Fixture reset
 
 `src/mocks/repository/index.ts` provides `getStore()`, `resetStore()`, `createRepository()` and `createFreshStore()`. Its deterministic fixtures contain two customers (including Ray Penber), three masked customer accounts, two beneficiaries, one operations user, seeded identifiers such as `acct-checking-01`, opening ledger entries, and no sessions. `resetStore()` replaces the nested fixture graph and clears sessions; callers must reacquire the store afterward. The store is a fixture helper, not an authorization boundary.
+
+The repository also exports shared `post()`, `reserve()`, `release()`, `getReservations()` and `reverse()` ledger operations for the default store; `createRepository()` returns an independent store with the same operations.
 
 ## Activity feature
 
@@ -33,23 +35,47 @@ Run the feature checks with `pnpm typecheck`, `pnpm test` and `pnpm test:e2e`. T
 
 `pnpm test:e2e` runs the shell and activity checks in Chromium at desktop and mobile sizes.
 
-## Shared mock contracts
-
-The interfaces in `src/shared/contracts.ts` define future boundaries for authentication/session, accounts and activity, beneficiaries, transfers, operations audit and simulation reset. `Money` in `src/shared/money.ts` represents EUR using safe-integer minor units; use `createMoney` to validate values. Demo sessions carry a customer ID, role and expiry. Payment statuses are `scheduled`, `pending`, `posted`, `failed`, `cancelled` and `reversed`, with timestamped transitions.
-
-These interfaces do not implement authentication, feature adapters, transfer processing or payment behavior. Future adapters must authorize every request against the session and object owner; use atomic, append-only double-entry postings that sum to zero per currency; reduce available balance for pending outbound payments while changing current balance only on posting; and scope transfer idempotency keys by customer, returning a conflict for a different payload.
-
 ## Fixture reset example
 
 Reacquire the store after a reset:
 
 ```ts
-import { getStore, resetStore } from './src/mocks/repository/index.ts';
+import { getStore, post, reserve, resetStore } from './src/mocks/repository/index.ts';
 
-const storeBeforeReset = getStore();
+const store = getStore();
+const hold = reserve('acct-checking-01', { minor: 2_500, currency: 'EUR' });
+post([
+  { accountId: 'acct-checking-01', amount: { minor: -2_500, currency: 'EUR' } },
+  { accountId: 'acct-checking-02', amount: { minor: 2_500, currency: 'EUR' } },
+], { consumeReservationId: hold.id });
 resetStore();
 const freshStore = getStore();
 ```
+
+### Ledger
+
+Account balances returned by `getStore()` are detached snapshots; ledger methods are the
+only way to change balances in a repository instance. Replacing customers, beneficiaries,
+operations users or sessions on a store view updates the backing repository. Posting legs
+use EUR safe-integer minor units and must sum to zero. Reservations reduce available balance
+without changing current balance; a posting can consume a matching reservation. Reversals
+append opposite legs linked with `reversalOfPostingGroupId`. Failed operations leave
+history, balances and reservations unchanged. Ledger history entries and stored history
+arrays are immutable; methods return defensive record snapshots. `reset()` and `resetStore()` restore the
+deterministic synthetic fixture and clear reservations.
+
+Generated posting and reservation IDs are not reused after reset, so stale operation
+references cannot target new records. Seeded opening-entry IDs also rotate on reset to
+prevent stale reversal requests from matching restored opening postings. The fixture data
+and opening balances remain the same.
+
+This repository is a fixture store, not an authorization boundary. Callers must authorize
+the session and account owner and enforce payment workflow rules before invoking ledger
+mutations or exposing records.
+
+`src/auth/authorization.ts` provides the shared simulated-session contract for protected mock request boundaries: it returns `401 unauthenticated` for absent, malformed, signed-out, reset, or expired sessions and `403 access_denied` for role or ownership failures. Resource helpers compare the session with the owner on the stored resource and filter collections by stored owner. Resolve the current session from the session source on every request. No portal route uses the helpers yet, so they are ready for feature integrations but are not wired to a UI route.
+
+The contract is applied at the account overview adapter and the transfer adapter. `guardRoute` is unchanged: deep-link role and expiry checks come from the demo auth adapter's `authorize`; a missing ID and another customer's ID return the same `403`. Authorization tests run with the fixture tests: `pnpm exec vitest run src/mocks/repository/index.test.ts src/auth/authorization.test.ts`. A browser check (`pnpm exec playwright test tests/authorization.spec.ts`) drives `tests/authorization-harness.html` by keyboard at desktop and mobile sizes; it is a review harness, not a product screen.
 
 The e2e harness has its own reset, served only on a separate loopback control port (`CONTROL_PORT`, 4174). It restores initial balances, payees and reference reservations, and clears sessions.
 
