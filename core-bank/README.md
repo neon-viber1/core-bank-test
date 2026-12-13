@@ -28,7 +28,7 @@ pnpm serve:activity
 
 Open `http://127.0.0.1:4174/activity` (set `PORT` to change the port). Start a clearly labeled demo customer session to view the activity list. The session lasts 15 minutes and is authorized again for each list or receipt request. The feature's fixture tests use isolated synthetic records and do not change the shared repository fixtures.
 
-Run the feature checks with `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:e2e`. The activity harness build output goes to `dist-activity/`.
+Run the feature checks with `pnpm typecheck`, `pnpm test` and `pnpm test:e2e`. The activity harness build output goes to `dist-activity/`.
 
 ## Checks
 
