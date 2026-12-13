@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFreshStore, type DemoSession } from '../../mocks/repository/index.ts';
-import { createIdempotencyKeyManager, createMockTransferAdapter, getStoreIdempotencyKeys, TransferError, type TransferPayload } from '../../mocks/transfers/adapter.ts';
+import { createIdempotencyKeyManager, createMockTransferAdapter, getStoreIdempotencyKeys, type TransferPayload } from '../../mocks/transfers/adapter.ts';
 import { createTransferPayload, formatEuro, parseEuroAmount, validateTransfer, type TransferValues } from './transfer.ts';
 
 const completeValues: TransferValues = {
