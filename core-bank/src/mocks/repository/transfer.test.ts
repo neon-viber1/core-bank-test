@@ -373,8 +373,10 @@ test('competing submissions cannot exceed the final customer daily capacity', as
   assert.equal(outcomes.filter(({ status }) => status === 'rejected').length, 1);
   assert.equal(repository.getStore().payments.length, 1);
   assert.equal(repository.getStore().accounts[0]!.availableBalance.minor, 150_000);
-  const rejected = outcomes.find(({ status }) => status === 'rejected');
-  assert.ok(rejected && rejected.status === 'rejected');
+  const rejected = outcomes.find(
+    (outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected',
+  );
+  assert.ok(rejected);
   assert.ok(rejected.reason instanceof TransferError);
   assert.equal(rejected.reason.code, 'daily_limit_exceeded');
   assert.equal(snapshot(repository), snapshotWhenRejected);
