@@ -199,6 +199,16 @@ test('rejects missing, expired, non-customer, and unregistered sessions', async 
     const adapter = createMockTransferAdapter({ store });
     await assert.rejects(adapter.submit({ session, idempotencyKey: 'operations', payload }), { code: 'access_denied' });
   });
+  await step('expired operations session is still access_denied', async () => {
+    const { store, session } = createSession('customer-ray-01', 'operations', new Date(Date.now() - 1_000).toISOString());
+    const adapter = createMockTransferAdapter({ store });
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'ops-expired', payload }), { code: 'access_denied' });
+  });
+  await step('invalid expiry is session_expired', async () => {
+    const { store, session } = createSession('customer-ray-01', 'customer', 'not-a-date');
+    const adapter = createMockTransferAdapter({ store });
+    await assert.rejects(adapter.submit({ session, idempotencyKey: 'bad-expiry', payload }), { code: 'session_expired' });
+  });
   await step('unregistered session', async () => {
     const { store, session } = createSession();
     const adapter = createMockTransferAdapter({ store });

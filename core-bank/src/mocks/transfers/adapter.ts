@@ -160,13 +160,17 @@ function authorizeSession(
   if (!claims || session.customerId !== claims.customerId || session.role !== claims.role || session.expiresAt !== claims.expiresAt) {
     throw new TransferError('access_denied', failureMessages.access_denied!);
   }
+  // Role is checked before expiry, then expiry, as before the shared contract was applied.
+  if (session.role !== 'customer') {
+    throw new TransferError('access_denied', failureMessages.access_denied!);
+  }
   const now = new Date();
-  const result = createAuthorizationContract(() => session, () => now).requireCustomer();
-  if (result.status === 403) throw new TransferError('access_denied', failureMessages.access_denied!);
-  if (result.status === 401) {
-    const expiresAt = Date.parse(session.expiresAt);
-    const expired = Number.isFinite(expiresAt) && expiresAt <= now.getTime();
-    throw new TransferError(expired ? 'session_expired' : 'access_denied', failureMessages[expired ? 'session_expired' : 'access_denied']!);
+  if (!Number.isFinite(Date.parse(session.expiresAt)) || Date.parse(session.expiresAt) <= now.getTime()) {
+    throw new TransferError('session_expired', failureMessages.session_expired!);
+  }
+  // Final check against the central contract so the adapter cannot drift from it.
+  if (createAuthorizationContract(() => session, () => now).requireCustomer().status !== 200) {
+    throw new TransferError('access_denied', failureMessages.access_denied!);
   }
 }
 
