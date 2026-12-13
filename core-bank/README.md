@@ -17,13 +17,41 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 
 `src/mocks/repository/index.ts` provides `getStore()`, `resetStore()`, `createRepository()` and `createFreshStore()`. Its deterministic fixtures contain two customers (including Ray Penber), three masked customer accounts, two beneficiaries, one operations user, seeded identifiers such as `acct-checking-01`, opening ledger entries, and no sessions. `resetStore()` replaces the nested fixture graph and clears sessions; callers must reacquire the store afterward. The store is a fixture helper, not an authorization boundary.
 
-```ts
-import { getStore, resetStore } from './src/mocks/repository/index.ts';
+The repository also exports shared `post()`, `reserve()`, `release()`, `getReservations()` and `reverse()` ledger operations for the default store; `createRepository()` returns an independent store with the same operations.
 
-const storeBeforeReset = getStore();
+```ts
+import { getStore, post, reserve, resetStore } from './src/mocks/repository/index.ts';
+
+const store = getStore();
+const hold = reserve('acct-checking-01', { minor: 2_500, currency: 'EUR' });
+post([
+  { accountId: 'acct-checking-01', amount: { minor: -2_500, currency: 'EUR' } },
+  { accountId: 'acct-checking-02', amount: { minor: 2_500, currency: 'EUR' } },
+], { consumeReservationId: hold.id });
 resetStore();
 const freshStore = getStore();
 ```
+
+### Ledger
+
+Account balances returned by `getStore()` are detached snapshots; ledger methods are the
+only way to change balances in a repository instance. Replacing customers, beneficiaries,
+operations users or sessions on a store view updates the backing repository. Posting legs
+use EUR safe-integer minor units and must sum to zero. Reservations reduce available balance
+without changing current balance; a posting can consume a matching reservation. Reversals
+append opposite legs linked with `reversalOfPostingGroupId`. Failed operations leave
+history, balances and reservations unchanged. Ledger history entries and stored history
+arrays are immutable; methods return defensive record snapshots. `reset()` and `resetStore()` restore the
+deterministic synthetic fixture and clear reservations.
+
+Generated posting and reservation IDs are not reused after reset, so stale operation
+references cannot target new records. Seeded opening-entry IDs also rotate on reset to
+prevent stale reversal requests from matching restored opening postings. The fixture data
+and opening balances remain the same.
+
+This repository is a fixture store, not an authorization boundary. Callers must authorize
+the session and account owner and enforce payment workflow rules before invoking ledger
+mutations or exposing records.
 
 `src/auth/authorization.ts` provides the shared simulated-session contract for protected mock request boundaries: it returns `401 unauthenticated` for absent, malformed, signed-out, reset, or expired sessions and `403 access_denied` for role or ownership failures. Resource helpers compare the session with the owner on the stored resource and filter collections by stored owner. Resolve the current session from the session source on every request. No portal route uses the helpers yet, so they are ready for feature integrations but are not wired to a UI route.
 
