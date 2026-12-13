@@ -1,7 +1,22 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { expect, test } from 'vitest';
 import { mountPaymentHistory } from './history.ts';
 import type { Payment } from '../../mocks/repository/index.ts';
+
+const assert = {
+  equal: (actual: unknown, expected: unknown) => expect(actual).toBe(expected),
+  deepEqual: (actual: unknown, expected: unknown) => expect(actual).toEqual(expected),
+  match: (actual: string, pattern: RegExp) => expect(actual).toMatch(pattern),
+  throws: (action: () => unknown, accept: (error: unknown) => boolean) => {
+    let thrown: unknown;
+    try {
+      action();
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown, 'expected the action to throw').toBeDefined();
+    expect(accept(thrown)).toBe(true);
+  },
+};
 
 class FakeElement {
   readonly children: FakeElement[] = [];

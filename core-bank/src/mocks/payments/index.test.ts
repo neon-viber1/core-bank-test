@@ -1,7 +1,26 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { expect, test } from 'vitest';
 import { createPaymentService, PaymentError } from './index.ts';
 import { createFreshStore, createRepository, getRepository, resetStore } from '../repository/index.ts';
+
+const assert = {
+  equal: (actual: unknown, expected: unknown) => expect(actual).toBe(expected),
+  deepEqual: (actual: unknown, expected: unknown) => expect(actual).toEqual(expected),
+  match: (actual: string, pattern: RegExp) => expect(actual).toMatch(pattern),
+  throws: (action: () => unknown, accept: RegExp | (new (...args: never[]) => Error) | ((error: unknown) => boolean)) => {
+    let thrown: unknown;
+    let didThrow = false;
+    try {
+      action();
+    } catch (error) {
+      thrown = error;
+      didThrow = true;
+    }
+    expect(didThrow, 'expected the action to throw').toBe(true);
+    if (accept instanceof RegExp) expect(String((thrown as Error)?.message ?? thrown)).toMatch(accept);
+    else if (typeof accept === 'function' && accept.prototype instanceof Error) expect(thrown).toBeInstanceOf(accept);
+    else expect((accept as (error: unknown) => boolean)(thrown)).toBe(true);
+  },
+};
 
 const startingBalance = 250_000;
 const transfer = {
