@@ -1,0 +1,19 @@
+Node.js 22 with vitest 5.1.2 and TypeScript 6.0.3, run from core-bank/ with CLAUDECODE and AI_AGENT unset. The full `vitest run` passes: 18 files, 202 tests. `tsc --noEmit -p .` is clean. `tsc --noEmit --ignoreConfig --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions` on the repository and payments modules exits 0. eslint on src/mocks/payments and src/mocks/repository is clean. I did not run the Playwright e2e tests or read CI workflow files; none were in the worktree. There is no UI change.
+
+1. From core-bank/, run node --experimental-strip-types --test src/mocks/repository/index.test.ts and the colocated transfer tests with Node.js 22.6 or newer.
+incorrect: The planned command `node --experimental-strip-types --test src/mocks/repository/index.test.ts` no longer applies: the base branch moved these tests to Vitest, so node:test can't run them. I ran `npx vitest run` instead, covering repository/index.test.ts and the payments tests including limits.test.ts. Result: 18 files and 202 tests passed.
+
+2. In the transfer tests, use 99,900 minor units plus a 100-unit fee for the exact per-payment boundary and 99,901 plus 100 for the rejection. Raise synthetic test balances as needed and submit five 100,000-unit fee-inclusive payments to reach the 500,000-unit daily boundary, then verify that one additional minor unit is rejected.
+passed: limits.test.ts: 99,900 plus a 100 fee is accepted at exactly 100,000, and 99,901 plus 100 is rejected with payment_limit_exceeded. Five 100,000-unit payments fill the 500,000 daily capacity, and one more minor unit is rejected with daily_limit_exceeded. All pass.
+
+3. Exercise scheduled and submission dates around UTC midnight, both Ray's checking and savings accounts, Mara's separate capacity, all six statuses, failure/cancellation/reversal release, identical and conflicting retries, invalid currency, insufficient fee-inclusive balance, unsafe values, and competing submissions; assert full state is unchanged on rejection and ledger groups balance to zero.
+passed: limits.test.ts covers: scheduled and submission dates around UTC midnight, Ray's checking and savings accounts, Mara's separate capacity, and a past scheduledFor that cannot backdate a payment. It also covers status transitions: failed, cancelled and reversed release capacity, posted keeps it, and an early post of a scheduled payment is rejected. Idempotent retries, a conflicting fee, invalid currencies and unsafe values are covered too. Balance is checked inclusive of the fee. Promise.all submissions cannot overshoot capacity or balance. State snapshots are identical after rejection, and ledger posting groups sum to zero.
+
+4. From core-bank/, run tsc --noEmit --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/repository/index.ts with TypeScript 5.4 or newer.
+passed: `tsc --noEmit --ignoreConfig --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/repository/index.ts src/mocks/payments/index.ts` exits 0 (TypeScript 6.0.3). `tsc -p .` is also clean. `--ignoreConfig` was needed because tsconfig.json is present.
+
+5. Inspect the diff to confirm the synchronous check-and-commit path has no intervening asynchronous work, reset clears all payment state, documentation states the mutable-store limitation, and repository changes are confined to core-bank/.
+passed: The diff is confined to core-bank/. submit() and the payment transitions are synchronous with no awaits between check and commit. reset() clears paymentLedger, the store and the reservations. The README documents that `getStore()` returns a detached snapshot and is not an authorization boundary.
+
+Frontend verification: not_applicable
+Mock repository and payment-service logic with documentation and tests only; no rendered UI changed.
