@@ -3,8 +3,8 @@ import {
   maskAccountIdentifier,
   MockError,
   type Beneficiary,
-} from './mocks/coreBankMock';
-import './style.css';
+} from '../../mocks/coreBankMock';
+import './beneficiaries.css';
 
 const mock = new CoreBankMock();
 let session = mock.signIn();

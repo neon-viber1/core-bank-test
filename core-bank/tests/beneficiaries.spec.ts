@@ -7,7 +7,7 @@ const shot = (name: string): string => `${shotsDir}/${name}`;
 
 test('manages beneficiaries accessibly and prevents inactive payment selection', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('/');
+  await page.goto('/src/features/beneficiaries/index.html');
   await expect(page.getByRole('heading', { name: 'Beneficiaries', level: 1 })).toBeVisible();
   await expect(page.locator('.beneficiary-card .account-mask').filter({ hasText: '•••• 4821' })).toBeVisible();
   await expect(page.getByText('SIMACCT4821')).toHaveCount(0);
@@ -69,7 +69,7 @@ test('manages beneficiaries accessibly and prevents inactive payment selection',
 
 test('renders a single-column mobile layout with usable controls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/src/features/beneficiaries/index.html');
   await expect(page.getByRole('heading', { name: 'Beneficiaries', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add beneficiary' })).toBeVisible();
   const card = page.locator('.beneficiary-card').first();
@@ -87,7 +87,7 @@ test('renders a single-column mobile layout with usable controls', async ({ page
 
 test('captures beneficiary list and create form at desktop width', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('/');
+  await page.goto('/src/features/beneficiaries/index.html');
   await page.screenshot({ path: shot('beneficiary-list-desktop.png'), fullPage: true });
   await page.getByRole('button', { name: 'Add beneficiary' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -96,7 +96,7 @@ test('captures beneficiary list and create form at desktop width', async ({ page
 
 test('shows a recoverable message when the demo session expires', async ({ page }) => {
   await page.clock.install();
-  await page.goto('/');
+  await page.goto('/src/features/beneficiaries/index.html');
   await page.getByRole('button', { name: 'Deactivate', exact: true }).first().click();
   await expect(page.getByRole('dialog', { name: 'Deactivate beneficiary?' })).toBeVisible();
   await page.clock.fastForward('02:00:00');
