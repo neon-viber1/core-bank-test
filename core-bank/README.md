@@ -87,3 +87,9 @@ const store = getStore();
 resetStore();
 const freshStore = getStore();
 ```
+
+## Account overview
+
+`src/features/account-overview/` renders masked checking and savings accounts, available and current EUR balances, and recent activity. It reads from the fixture-backed adapter in `src/mocks/accounts/adapter.ts`, which authorizes each request by session role, expiry and account owner. Account ids, owners and masks come from the shared repository; overview balances and activity are local deterministic fixtures.
+
+`adapter.reset()` restores the seeded fixtures, scenario and injected failures. The component is not mounted in the portal shell; it is covered by its colocated tests (`pnpm test`). The existing repository fixture test still runs with `node --experimental-strip-types --test src/mocks/repository/index.test.ts`.
