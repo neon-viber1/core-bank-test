@@ -1,0 +1,13 @@
+`pnpm exec playwright test tests/authorization.spec.ts` passed (2 tests, desktop and mobile) in headless Chromium against the Vite dev server. `pnpm lint` and `pnpm typecheck` passed. `pnpm test` passed (13 files, 138 tests). `node tests/check-docs.mjs` passed. The full `pnpm test:e2e` suite was not run. I did not re-run the focused vitest command in this round, but it was part of the passing `pnpm test`.
+
+1. Run the available focused pnpm test commands for the authorization contract, mock adapters and protected routes, including own versus cross-customer IDs, denied mutations without side effects, customer versus operations roles, and direct deep links.
+passed: `pnpm exec vitest run src/auth src/mocks/repository` passed earlier (10 tests: own vs cross-customer, denied mutations without side effects, customer vs operations, session lifecycle). `pnpm test` (13 files, 138 tests) also passed this round. The new Playwright spec covers the same access cases through the browser. No product route uses the contract, so there are no route-level deep-link tests.
+
+2. Run the available core-bank/ type-check, lint and relevant existing test scripts using the repository's documented pnpm commands; record any missing scaffold or commands rather than claiming they passed.
+passed: `pnpm typecheck` passed. `pnpm lint` passed. `pnpm test` passed (138 tests). `node tests/check-docs.mjs` passed. There is no separate pnpm script for the Playwright suite beyond `pnpm test:e2e`, which I did not run in full.
+
+3. For any runnable frontend route changes, run the route tests and exercise unauthenticated and access-denied states with keyboard navigation in headless Chromium at desktop and mobile sizes; capture screenshots as local review artifacts. Report if the supplied checkout lacks a runnable frontend.
+passed: No product route uses the contract. I added a runnable Playwright spec and harness page, `tests/authorization.spec.ts` and `tests/authorization-harness.html`. Both tests passed at 1280x800 and 390x844 in headless Chromium. They use Tab focus and Enter to reach and trigger each state, then assert 200, 403, 403 and 401 and that no other customer's data is shown. Eight screenshots were saved to /state/artifacts. This covers the harness, not a product screen.
+
+Frontend verification: captured
+The 401 and 403 states were exercised by keyboard in headless Chromium at desktop and mobile sizes on a runnable harness page, and screenshots are saved. The harness is not a product screen, because no product route uses the contract yet.
