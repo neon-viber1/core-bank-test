@@ -1,5 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import process from 'node:process';
+import { URL } from 'node:url';
 
 const assetsDirectory = new URL('../dist/assets/', import.meta.url);
 const files = (await readdir(assetsDirectory)).filter((name) => /\.(js|css)$/.test(name));

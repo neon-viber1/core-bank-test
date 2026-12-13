@@ -33,7 +33,7 @@ function renderSignedOut(): void {
     <p class="hint">This development demo never connects to a real bank or payment rail.</p>
   `;
   customerView.querySelector<HTMLButtonElement>('#sign-in')?.addEventListener('click', () => {
-    session = simulation.createSession('customer-ray-01');
+    session = simulation.createSession('customer-ray-01', '246810');
     void renderCustomerData();
   });
 }

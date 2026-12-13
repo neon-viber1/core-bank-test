@@ -3,6 +3,7 @@ import { test } from 'vitest';
 import {
   createFreshStore,
   createRepository,
+  getRepository,
   getStore,
   resetStore,
   type DemoSession,
@@ -15,6 +16,17 @@ import {
   MockRequestInvalidatedError,
 } from './index.ts';
 
+function fixtureView(store: ReturnType<typeof getStore>) {
+  return {
+    customers: store.customers,
+    accounts: store.accounts,
+    beneficiaries: store.beneficiaries,
+    operationsUsers: store.operationsUsers,
+    sessions: store.sessions,
+    openingBalances: store.ledgerEntries.map(({ accountId, amount }) => ({ accountId, amount })),
+  };
+}
+
 test('normal, empty-data, slow, rail-timeout, rail-failure and normal scenarios behave as selected', async () => {
   const gates: Array<{ milliseconds: number; release: () => void }> = [];
   const repository = createRepository();
@@ -26,7 +38,7 @@ test('normal, empty-data, slow, rail-timeout, rail-failure and normal scenarios 
     wait: (milliseconds) =>
       new Promise<void>((resolve) => gates.push({ milliseconds, release: resolve })),
   });
-  const session = simulation.createSession('customer-ray-01');
+  const session = simulation.createSession('customer-ray-01', '246810');
   const fixtureSnapshot = structuredClone(repository.getStore());
 
   assert.equal((await simulation.readAccounts(session)).length, 2);
@@ -66,8 +78,8 @@ test('normal, empty-data, slow, rail-timeout, rail-failure and normal scenarios 
 test('customer collection reads and mock rail requests preserve session and ownership checks', async () => {
   const repository = createRepository();
   const simulation = createDemoSimulation({ development: true, repository });
-  const ray = simulation.createSession('customer-ray-01');
-  const mara = simulation.createSession('customer-mara-02');
+  const ray = simulation.createSession('customer-ray-01', '246810');
+  const mara = simulation.createSession('customer-mara-02', '135790');
 
   assert.deepEqual(
     (await simulation.readAccounts(ray)).map(({ id }) => id),
@@ -99,36 +111,29 @@ test('customer collection reads and mock rail requests preserve session and owne
   await assert.rejects(simulation.readAccounts(ray), DemoAuthorizationError);
 });
 
-test('caller changes to session fields cannot change the authorized customer or extend expiry', async () => {
+test('sessions are frozen so callers cannot change the authorized customer or expiry', async () => {
   const repository = createRepository();
-  let currentTime = 1_000;
-  const simulation = createDemoSimulation({
-    development: true,
-    repository,
-    now: () => currentTime,
-    sessionDurationMs: 100,
-  });
-  const ray = simulation.createSession('customer-ray-01');
-  const canonicalSession = repository.getStore().sessions[0];
+  const simulation = createDemoSimulation({ development: true, repository });
+  const ray = simulation.createSession('customer-ray-01', '246810');
 
-  assert.notStrictEqual(ray, canonicalSession);
-  assert.equal(Object.isFrozen(canonicalSession), true);
-  ray.customerId = 'customer-mara-02';
+  assert.equal(Object.isFrozen(ray), true);
+  assert.throws(() => {
+    (ray as { customerId: string }).customerId = 'customer-mara-02';
+  }, TypeError);
   assert.deepEqual(
     (await simulation.readAccounts(ray)).map(({ id }) => id),
     ['acct-checking-01', 'acct-savings-01'],
   );
-  assert.equal(canonicalSession?.customerId, 'customer-ray-01');
-
-  ray.expiresAt = '2099-01-01T00:00:00.000Z';
-  currentTime += 100;
-  await assert.rejects(simulation.readAccounts(ray), DemoAuthorizationError);
+  assert.throws(
+    () => simulation.createSession('customer-ray-01', '000000'),
+    DemoAuthorizationError,
+  );
 });
 
 test('collection reads return detached account, ledger and beneficiary data', async () => {
   const repository = createRepository();
   const simulation = createDemoSimulation({ development: true, repository });
-  const session = simulation.createSession('customer-ray-01');
+  const session = simulation.createSession('customer-ray-01', '246810');
   const baseline = structuredClone(repository.getStore());
   const accounts = await simulation.readAccounts(session);
   const entries = await simulation.readLedgerEntries(session);
@@ -142,7 +147,7 @@ test('collection reads return detached account, ledger and beneficiary data', as
   entries[0]!.amount.minor = 2;
   beneficiaries[0]!.name = 'Changed by caller';
 
-  assert.deepEqual(repository.getStore(), baseline);
+  assert.deepEqual(fixtureView(repository.getStore()), fixtureView(baseline));
 });
 
 test('reset restores fixtures and sessions, returns to normal and invalidates in-flight work', async () => {
@@ -158,24 +163,25 @@ test('reset restores fixtures and sessions, returns to normal and invalidates in
       }),
   });
   const baseline = createFreshStore();
-  const session = simulation.createSession('customer-ray-01');
-  const store = repository.getStore();
-  store.accounts[0]!.currentBalance.minor = 12;
-  store.ledgerEntries[0]!.amount.minor = 12;
-  store.beneficiaries[0]!.name = 'Changed fixture';
+  const session = simulation.createSession('customer-ray-01', '246810');
+  repository.post([
+    { accountId: 'acct-checking-01', amount: { minor: -12, currency: 'EUR' } },
+    { accountId: 'acct-checking-02', amount: { minor: 12, currency: 'EUR' } },
+  ]);
+  assert.notDeepEqual(fixtureView(repository.getStore()), fixtureView(baseline));
   simulation.selectScenario('slow-requests');
   const pendingRead = simulation.readAccounts(session);
 
   simulation.reset();
   await assert.rejects(pendingRead, MockRequestInvalidatedError);
-  assert.deepEqual(repository.getStore(), baseline);
+  assert.deepEqual(fixtureView(repository.getStore()), fixtureView(baseline));
   assert.equal(simulation.getScenario(), 'normal');
   await assert.rejects(simulation.readAccounts(session), DemoAuthorizationError);
   releaseSlowRequest();
   await Promise.resolve();
-  assert.deepEqual(repository.getStore(), baseline);
+  assert.deepEqual(fixtureView(repository.getStore()), fixtureView(baseline));
 
-  const nextSession = simulation.createSession('customer-ray-01');
+  const nextSession = simulation.createSession('customer-ray-01', '246810');
   assert.equal((await simulation.readAccounts(nextSession)).length, 2);
 });
 
@@ -189,7 +195,7 @@ test('reset from another simulation instance clears shared scenarios and invalid
     }),
   });
   const second = createDemoSimulation({ development: true });
-  const session = first.createSession('customer-ray-01');
+  const session = first.createSession('customer-ray-01', '246810');
   const firstListenerCalls: number[] = [];
   const secondListenerCalls: number[] = [];
   first.subscribe(() => firstListenerCalls.push(firstListenerCalls.length + 1));
@@ -234,28 +240,22 @@ test('default simulation shares and resets the repository singleton', async () =
   resetStore();
   const baseline = createFreshStore();
   const simulation = createDemoSimulation({ development: true });
-  const session = simulation.createSession('customer-ray-01');
-  const singletonStore = getStore();
+  const session = simulation.createSession('customer-ray-01', '246810');
 
-  assert.equal(singletonStore.sessions.length, 1);
-  singletonStore.accounts[0]!.currentBalance.minor = 1;
-  assert.equal((await simulation.readAccounts(session))[0]?.currentBalance.minor, 1);
+  assert.equal(getRepository().isActiveSession(session), true);
+  assert.equal((await simulation.readAccounts(session)).length, 2);
 
   simulation.reset();
 
-  assert.deepEqual(getStore(), baseline);
+  assert.deepEqual(fixtureView(getStore()), fixtureView(baseline));
   await assert.rejects(simulation.readAccounts(session), DemoAuthorizationError);
 });
 
 test('expired sessions cannot read customer collections', async () => {
-  let currentTime = 1_000;
-  const simulation = createDemoSimulation({
-    development: true,
-    now: () => currentTime,
-    sessionDurationMs: 100,
-  });
-  const session = simulation.createSession('customer-ray-01');
-  currentTime += 100;
+  const repository = createRepository();
+  const simulation = createDemoSimulation({ development: true, repository });
+  const session = simulation.createSession('customer-ray-01', '246810');
+  repository.advanceTime(30 * 60 * 1_000);
 
   await assert.rejects(simulation.readAccounts(session), DemoAuthorizationError);
 });

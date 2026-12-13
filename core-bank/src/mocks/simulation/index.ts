@@ -1,6 +1,5 @@
 import {
-  getStore,
-  resetStore,
+  getRepository,
   type Account,
   type Beneficiary,
   type DemoSession,
@@ -8,10 +7,7 @@ import {
   type MockRepository,
 } from '../repository/index.ts';
 
-const defaultRepository: MockRepository = {
-  getStore,
-  reset: resetStore,
-};
+const defaultRepository: MockRepository = getRepository();
 
 type SharedSimulationState = {
   scenario: DemoScenario;
@@ -52,11 +48,9 @@ export const demoScenarios: ReadonlyArray<{ id: DemoScenario; label: string }> =
 export type SimulationOptions = {
   development: boolean;
   repository?: MockRepository;
-  now?: () => number;
   wait?: (milliseconds: number) => Promise<void>;
   slowRequestMs?: number;
   railTimeoutMs?: number;
-  sessionDurationMs?: number;
 };
 
 export class DemoAuthorizationError extends Error {
@@ -91,7 +85,7 @@ export type DemoSimulation = {
   getScenario: () => DemoScenario;
   selectScenario: (scenario: DemoScenario) => void;
   subscribe: (listener: () => void) => () => void;
-  createSession: (customerId: string) => DemoSession;
+  createSession: (customerId: string, oneTimeCode: string) => DemoSession;
   signOut: (session: DemoSession) => void;
   readAccounts: (session: DemoSession) => Promise<Account[]>;
   readLedgerEntries: (session: DemoSession) => Promise<LedgerEntry[]>;
@@ -102,13 +96,10 @@ export type DemoSimulation = {
 
 export function createDemoSimulation(options: SimulationOptions): DemoSimulation {
   const repository = options.repository ?? defaultRepository;
-  const now = options.now ?? Date.now;
   const wait = options.wait ?? delay;
   const slowRequestMs = options.slowRequestMs ?? 1_500;
   const railTimeoutMs = options.railTimeoutMs ?? 1_000;
-  const sessionDurationMs = options.sessionDurationMs ?? 30 * 60 * 1_000;
   const sharedState = getSharedState(repository);
-  const sessionRecords = new Map<DemoSession, DemoSession>();
 
   function notify(): void {
     for (const listener of sharedState.listeners) listener();
@@ -122,17 +113,14 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
 
   function requireCustomerSession(session: DemoSession): DemoSession {
     const store = repository.getStore();
-    const authorizedSession = sessionRecords.get(session);
     if (
-      !authorizedSession ||
-      !store.sessions.includes(authorizedSession) ||
-      authorizedSession.role !== 'customer' ||
-      Date.parse(authorizedSession.expiresAt) <= now() ||
-      !store.customers.some(({ id }) => id === authorizedSession.customerId)
+      !repository.isActiveSession(session) ||
+      session.role !== 'customer' ||
+      !store.customers.some(({ id }) => id === session.customerId)
     ) {
       throw new DemoAuthorizationError();
     }
-    return authorizedSession;
+    return session;
   }
 
   function runRequest<T>(
@@ -176,27 +164,18 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
       sharedState.listeners.add(listener);
       return () => sharedState.listeners.delete(listener);
     },
-    createSession: (customerId) => {
-      const customer = repository
-        .getStore()
-        .customers.find((candidate) => candidate.id === customerId);
-      if (!customer) throw new DemoAuthorizationError('Unknown demo customer.');
-      const canonicalSession = Object.freeze({
-        customerId: customer.id,
-        role: 'customer',
-        expiresAt: new Date(now() + sessionDurationMs).toISOString(),
-      }) satisfies DemoSession;
-      const session: DemoSession = { ...canonicalSession };
-      repository.getStore().sessions.push(canonicalSession);
-      sessionRecords.set(session, canonicalSession);
+    createSession: (customerId, oneTimeCode) => {
+      let session: DemoSession;
+      try {
+        session = repository.authenticate(customerId, oneTimeCode);
+      } catch {
+        throw new DemoAuthorizationError('Demo sign-in credentials are invalid.');
+      }
       notify();
       return session;
     },
     signOut: (session) => {
-      const authorizedSession = requireCustomerSession(session);
-      const sessions = repository.getStore().sessions;
-      repository.getStore().sessions = sessions.filter((candidate) => candidate !== authorizedSession);
-      sessionRecords.delete(session);
+      repository.revokeSession(requireCustomerSession(session));
       notify();
     },
     readAccounts: (session) =>
@@ -243,7 +222,6 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
       requireDevelopmentControls();
       for (const invalidate of sharedState.invalidators) invalidate();
       sharedState.invalidators.clear();
-      sessionRecords.clear();
       repository.reset();
       sharedState.scenario = 'normal';
       notify();
