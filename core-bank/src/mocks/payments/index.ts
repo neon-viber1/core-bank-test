@@ -11,15 +11,38 @@ export type PaymentSubmission = {
   sourceAccountId: string;
   beneficiaryId: string;
   amount: { minor: number; currency: 'EUR' };
+  /** Explicit, nonnegative fee in EUR minor units; defaults to zero. Not calculated by this mock. */
+  fee?: { minor: number; currency: 'EUR' };
   idempotencyKey: string;
   scheduledFor?: string;
 };
+
+export type PaymentLimits = {
+  perPaymentMinor: number;
+  perCustomerDailyMinor: number;
+};
+
+/** Configurable demo assumptions (EUR minor units), not production banking rules. */
+export const defaultPaymentLimits: Readonly<PaymentLimits> = Object.freeze({
+  perPaymentMinor: 100_000,
+  perCustomerDailyMinor: 500_000,
+});
+
+function capacityConsuming(status: PaymentStatus): boolean {
+  return status === 'scheduled' || status === 'pending' || status === 'posted';
+}
+
+function paymentTotal(payment: Payment): number {
+  return payment.amount.minor + payment.fee.minor;
+}
 
 export type PaymentErrorCode =
   | 'unauthorized'
   | 'not_found'
   | 'invalid_payment'
   | 'insufficient_funds'
+  | 'payment_limit_exceeded'
+  | 'daily_limit_exceeded'
   | 'idempotency_conflict'
   | 'invalid_transition';
 
@@ -78,11 +101,15 @@ function normalizedSubmission(value: unknown): PaymentSubmission | undefined {
   const properties = dataProperties(
     value,
     ['sourceAccountId', 'beneficiaryId', 'amount', 'idempotencyKey'],
-    ['scheduledFor'],
+    ['scheduledFor', 'fee'],
   );
   if (!properties) return undefined;
   const amount = dataProperties(properties.amount, ['minor', 'currency']);
   if (!amount) return undefined;
+  const fee = Object.hasOwn(properties, 'fee')
+    ? dataProperties(properties.fee, ['minor', 'currency'])
+    : { minor: 0, currency: 'EUR' };
+  if (!fee) return undefined;
   return {
     sourceAccountId: properties.sourceAccountId as string,
     beneficiaryId: properties.beneficiaryId as string,
@@ -90,6 +117,7 @@ function normalizedSubmission(value: unknown): PaymentSubmission | undefined {
       minor: amount.minor as number,
       currency: amount.currency as 'EUR',
     },
+    fee: { minor: fee.minor as number, currency: fee.currency as 'EUR' },
     idempotencyKey: properties.idempotencyKey as string,
     ...(Object.hasOwn(properties, 'scheduledFor')
       ? { scheduledFor: properties.scheduledFor as string }
@@ -97,7 +125,16 @@ function normalizedSubmission(value: unknown): PaymentSubmission | undefined {
   };
 }
 
-export function createPaymentService(repository: MockRepository = getRepository()) {
+export function createPaymentService(
+  repository: MockRepository = getRepository(),
+  options: { limits?: Partial<PaymentLimits> } = {},
+) {
+  const limits: Readonly<PaymentLimits> = Object.freeze({ ...defaultPaymentLimits, ...options.limits });
+  for (const [name, value] of Object.entries(limits)) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new PaymentError('invalid_payment', `${name} limit must be a nonnegative safe integer`);
+    }
+  }
   const repositoryAccess = getRepositoryAccess(repository);
   const getMutableStore = repositoryAccess.getMutableStore;
   function authorize(session: DemoSession): void {
@@ -137,7 +174,10 @@ export function createPaymentService(repository: MockRepository = getRepository(
 
   function reserveFunds(payment: Payment): boolean {
     try {
-      const reservation = repository.reserve(payment.sourceAccountId, payment.amount);
+      const reservation = repository.reserve(payment.sourceAccountId, {
+        minor: paymentTotal(payment),
+        currency: 'EUR',
+      });
       repositoryAccess.paymentLedger.set(payment.id, { reservationId: reservation.id });
       return true;
     } catch (error) {
@@ -159,8 +199,8 @@ export function createPaymentService(repository: MockRepository = getRepository(
     try {
       const posting = repositoryAccess.postWithClearing(
         [
-          { accountId: payment.sourceAccountId, amount: { minor: -payment.amount.minor, currency: 'EUR' } },
-          { accountId: clearingAccountId, amount: { minor: payment.amount.minor, currency: 'EUR' } },
+          { accountId: payment.sourceAccountId, amount: { minor: -paymentTotal(payment), currency: 'EUR' } },
+          { accountId: clearingAccountId, amount: { minor: paymentTotal(payment), currency: 'EUR' } },
         ],
         { description: 'Payment settlement', consumeReservationId: record.reservationId },
       );
@@ -236,6 +276,9 @@ export function createPaymentService(repository: MockRepository = getRepository(
       !Number.isSafeInteger(submission.amount.minor) ||
       submission.amount.minor <= 0 ||
       submission.amount.currency !== 'EUR' ||
+      submission.fee?.currency !== 'EUR' ||
+      !Number.isSafeInteger(submission.fee.minor) ||
+      submission.fee.minor < 0 ||
       typeof submission.idempotencyKey !== 'string' ||
       submission.idempotencyKey.trim().length === 0
     ) {
@@ -250,6 +293,8 @@ export function createPaymentService(repository: MockRepository = getRepository(
         payment.beneficiaryId === submission.beneficiaryId &&
         payment.amount.minor === submission.amount?.minor &&
         payment.amount.currency === submission.amount?.currency &&
+        payment.fee.minor === submission.fee?.minor &&
+        payment.fee.currency === submission.fee?.currency &&
         payment.scheduledFor === canonicalScheduledFor(submission.scheduledFor)
       );
     } catch {
@@ -283,8 +328,31 @@ export function createPaymentService(repository: MockRepository = getRepository(
     validateSubmission(session, safeSubmission);
     const scheduledFor = canonicalScheduledFor(safeSubmission.scheduledFor);
     const account = store.accounts.find((candidate) => candidate.id === safeSubmission.sourceAccountId)!;
-    const isScheduled = scheduledFor !== undefined && Date.parse(scheduledFor) > Date.parse(repository.getNow());
-    if (!isScheduled && account.availableBalance.minor < safeSubmission.amount.minor) {
+    const submittedAt = repository.getNow();
+    const isScheduled = scheduledFor !== undefined && Date.parse(scheduledFor) > Date.parse(submittedAt);
+    // Past or immediate schedules are treated as immediate, so they count on the submission day.
+    const countedDay = (isScheduled ? scheduledFor : submittedAt).slice(0, 10);
+    const totalMinor = safeSubmission.amount.minor + safeSubmission.fee!.minor;
+    if (!Number.isSafeInteger(totalMinor)) {
+      throw new PaymentError('invalid_payment', 'Amount plus fee must be a safe integer');
+    }
+    if (totalMinor > limits.perPaymentMinor) {
+      throw new PaymentError('payment_limit_exceeded', 'Amount plus fee exceeds the per-payment limit');
+    }
+    let dailyTotal = 0;
+    for (const existing of store.payments) {
+      if (
+        existing.customerId === session.customerId &&
+        existing.countedDay === countedDay &&
+        capacityConsuming(existing.status)
+      ) {
+        dailyTotal += paymentTotal(existing);
+      }
+    }
+    if (!Number.isSafeInteger(dailyTotal + totalMinor) || dailyTotal + totalMinor > limits.perCustomerDailyMinor) {
+      throw new PaymentError('daily_limit_exceeded', 'Amount plus fee exceeds the customer daily limit');
+    }
+    if (!isScheduled && account.availableBalance.minor < totalMinor) {
       throw new PaymentError('insufficient_funds', 'Available balance is too low for this payment');
     }
     const id = `payment-${String(store.payments.length + 1).padStart(4, '0')}`;
@@ -295,10 +363,12 @@ export function createPaymentService(repository: MockRepository = getRepository(
       sourceAccountId: account.id,
       beneficiaryId: safeSubmission.beneficiaryId,
       amount: { minor: safeSubmission.amount.minor, currency: safeSubmission.amount.currency },
+      fee: { minor: safeSubmission.fee!.minor, currency: 'EUR' },
+      countedDay,
       idempotencyKey,
       status,
       ...(scheduledFor !== undefined ? { scheduledFor } : {}),
-      history: [{ status, at: repository.getNow(), description: 'Payment created' }],
+      history: [{ status, at: submittedAt, description: 'Payment created' }],
     };
 
     if (!isScheduled && !reserveFunds(payment)) {
@@ -375,6 +445,7 @@ export function createPaymentService(repository: MockRepository = getRepository(
   return {
     cancel,
     getNow: repository.getNow,
+    limits,
     getPayment,
     listPayments,
     processDuePayments,

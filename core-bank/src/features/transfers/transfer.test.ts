@@ -153,7 +153,7 @@ test('changed transfer details cannot reuse a prior confirmation key', async () 
 test('registered customer sessions cannot be mutated to another customer', async () => {
   const { store, session } = createSession();
   const adapter = createMockTransferAdapter({ store });
-  session.customerId = 'customer-mara-02';
+  (session as { customerId: string }).customerId = 'customer-mara-02';
   await assert.rejects(adapter.submit({
     session,
     idempotencyKey: 'mutated-session',

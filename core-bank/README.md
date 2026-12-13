@@ -10,7 +10,7 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 - **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev` (Vite prints the local URL). The shell shows a top-menu navbar, the **Simulation** banner and placeholders for the other sections, with a link to the beneficiary page. Sign-in, accounts and transfers are not mounted in it; they are standalone pages or components (see below).
 - **Checks:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest, including the transfer tests), `pnpm exec playwright install chromium` then `pnpm test:e2e` (shell, sign-in and beneficiary checks in Chromium at desktop and mobile sizes), and `pnpm build`. Playwright output goes to `test-results/`; set `PLAYWRIGHT_OUTPUT_DIR` to change it and `SCREENSHOT_DIR` for the beneficiary screenshots.
 - **Documentation check** from the repository root: `node core-bank/tests/check-docs.mjs`.
-- **Mock repository tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository`. **Transfer tests** run with Vitest (`pnpm test:transfers`); the browser-based `transfer-page.test.ts` needs Chromium and is excluded from `pnpm test`, so run it with `pnpm test:transfer-page`. The Vitest configuration excludes the Playwright specs in `e2e` and `tests/e2e`.
+- **Mock repository and payment tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository src/mocks/payments` (the payment tests include `limits.test.ts` for transfer limits). **Transfer tests** run with Vitest (`pnpm test:transfers`); the browser-based `transfer-page.test.ts` needs Chromium and is excluded from `pnpm test`, so run it with `pnpm test:transfer-page`. The Vitest configuration excludes the Playwright specs in `e2e` and `tests/e2e`.
 - **Synthetic end-to-end harness:** a self-contained demo with its own mock server, described in [tests/e2e/README.md](tests/e2e/README.md). From `core-bank/`: `pnpm --dir tests/e2e install`, `pnpm --dir tests/e2e exec playwright install chromium`, `pnpm --dir tests/e2e build`, `pnpm --dir tests/e2e test`. To open it manually, run `pnpm --dir tests/e2e start` and visit `http://127.0.0.1:4173`.
 
 ### Fixture reset
@@ -18,6 +18,25 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 `src/mocks/repository/index.ts` provides `getStore()`, `resetStore()`, `createRepository()` and `createFreshStore()`. Its deterministic fixtures contain two customers (including Ray Penber), three masked customer accounts, two beneficiaries, one operations user, seeded identifiers such as `acct-checking-01`, opening ledger entries, and no sessions. `resetStore()` replaces the nested fixture graph and clears sessions; callers must reacquire the store afterward. The store is a fixture helper, not an authorization boundary.
 
 The repository also exports shared `post()`, `reserve()`, `release()`, `getReservations()` and `reverse()` ledger operations for the default store; `createRepository()` returns an independent store with the same operations.
+
+## Demo controls (development only)
+
+The **Simulation** label is always visible. When the app runs under `pnpm dev` (the Vite development server), a **Demo controls** section appears below the shell. It offers Normal, Empty data, Slow requests, Mock rail timeout and Mock rail failure, one active at a time; choose Normal to return to regular fixture reads. Empty data hides collection results without deleting fixtures or bypassing session and ownership checks.
+
+**Reset demo** restores the deterministic fixture set, clears all simulated sessions, returns the scenario to Normal and cancels in-flight mock requests so stale work cannot update the reset simulation. Sign in again afterwards to create a fresh simulated session. Reset requires the development server: `pnpm build` and `pnpm preview` omit the controls and their scenario-changing entry points, and the build fails if they leak into the production bundle.
+
+## Checks
+
+```sh
+pnpm test
+pnpm typecheck
+pnpm lint
+pnpm exec playwright install chromium
+pnpm test:e2e
+pnpm build
+```
+
+`pnpm test:e2e` runs the shell checks in Chromium at desktop and mobile sizes. Playwright stores test output under the project-local `test-results/` directory; set `PLAYWRIGHT_OUTPUT_DIR` to use a different writable location.
 
 `createRepository()` returns an independent store with the same operations. Authenticate the synthetic customers with `repository.authenticate(customerId, oneTimeCode)` (`246810` for Ray, `135790` for Mara) and revoke a session with `repository.revokeSession(session)`; reset revokes every issued session. Store snapshots redact payment records. Independent repositories (and `getRepository()` for the default one) keep a deterministic UTC clock starting at `2026-01-15T10:00:00.000Z`; the test-only `advanceTime(milliseconds)` exists only on `createRepository()` instances, and reset restores the clock. Ledger timestamps come from this clock.
 
@@ -37,8 +56,25 @@ Run the feature checks with `pnpm typecheck`, `pnpm test` and `pnpm test:e2e`. T
 
 `pnpm test:e2e` runs the shell and activity checks in Chromium at desktop and mobile sizes.
 
-The activity and receipt pages reuse the portal shell's top navigation (brand, primary links with Activity as the current page, profile chip and Simulation banner), following the December 7, 2026 team decision to replace the sidebar with a top navbar. Their list and receipt styling follows the Account overview (Recent activity list), Transfer receipt and Mobile overview frames that were supplied as images in the story's clarification answers; those images are not stored in this repository, so the comparison was a manual check that this repository cannot reproduce. The Figma file itself could not be read: the API returned HTTP 429 on a retry. The match against the live design is therefore not verified, and no approver waiver is recorded; a maintainer should confirm the layout against Figma before treating it as design-approved. Remaining deviations: the frames' sidebar is replaced by the top navbar; rows add a date and masked account line and a plain-language status explanation; the receipt shows the fixture's transaction ID, account, date and description instead of the transfer receipt's From/To/Reference fields; the filter form and pagination are not in the frames. The screenshots in `e2e/activity.spec.ts-snapshots/` are regression baselines of this reviewed layout, not an automated design comparison.
+The activity and receipt pages reuse the portal shell's top navigation (brand, primary links with Activity as the current page, profile chip and Simulation banner), following the December 7, 2026 team decision to replace the sidebar with a top navbar. Their list and receipt styling was compared by hand against the Account overview (Recent activity list), Transfer receipt and Mobile overview frames, which a person supplied as exported images with a clarification answer on the story. The images are not stored in this repository, and their source cannot be confirmed from the Jira issue, Confluence or Slack. The live Figma file could not be read (HTTP 429), so there is no automated or live comparison and no named-approver waiver is recorded; a maintainer should confirm the layout against Figma before treating it as design-approved. Remaining deviations: the frames' sidebar is replaced by the top navbar; rows add a date and masked account line and a plain-language status explanation; the receipt shows the fixture's transaction ID, account, date and description instead of the transfer receipt's From/To/Reference fields; the filter form and pagination are not in the frames. The screenshots in `e2e/activity.spec.ts-snapshots/` are regression baselines of this reviewed layout, not an automated design comparison.
 
+## Accessible mobile journey
+
+The story-owned preview in `src/features/accessibility/` demonstrates keyboard-operable navigation, simulated sign-in, transfer review, recoverable retry and receipt focus. This repository snapshot does not include the foundation-owned application shell, so the feature remains a standalone page rather than an integrated portal route. All behavior and data in the preview are local simulations.
+
+Run its headless Chromium regression from this folder with Node.js 22.6 or newer, TypeScript 5.4 or newer, and Chromium available as `chromium` (or set `CHROMIUM_BIN`):
+
+```sh
+node --test src/features/accessibility/accessible-journey.browser.test.mjs
+```
+
+The browser test checks keyboard-only sign-in, compact navigation, validation focus, transfer review, recoverable retry and receipt focus at 320px and 375px, plus the wide-screen navigation at 1280px. It exercises reduced motion both disabled and enabled, and checks focus visibility, horizontal overflow, clipped controls and customer-scoped beneficiary visibility. To save its narrow-screen screenshots to a chosen directory, set `CORE_BANK_ARTIFACT_DIR` before running it.
+
+Typecheck the accessible feature with:
+
+```sh
+tsc --noEmit --strict --target ES2022 --module ES2022 --moduleResolution bundler --lib ES2022,DOM,DOM.Iterable src/features/accessibility/accessible-journey.ts
+```
 
 ## Fixture reset example
 
@@ -83,6 +119,20 @@ mutations or exposing records.
 The contract is applied at the account overview adapter and the transfer adapter. `guardRoute` is unchanged: deep-link role and expiry checks come from the demo auth adapter's `authorize`; a missing ID and another customer's ID return the same `403`. Authorization tests run with the fixture tests: `pnpm exec vitest run src/mocks/repository/index.test.ts src/auth/authorization.test.ts`. A browser check (`pnpm exec playwright test tests/authorization.spec.ts`) drives `tests/authorization-harness.html` by keyboard at desktop and mobile sizes; it is a review harness, not a product screen.
 
 The e2e harness has its own reset, served only on a separate loopback control port (`CONTROL_PORT`, 4174). It restores initial balances, payees and reference reservations, and clears sessions.
+
+Sign in with `repository.authenticate()` to obtain a frozen session; transfer submission rejects mutable or expired sessions and checks account and beneficiary ownership on every request.
+
+## Simulated transfers
+
+Transfer submission is available from `src/features/transfers/submit-transfer.ts`. Pass a customer session currently present in the repository, the customer's source account and beneficiary, an EUR amount in safe integer minor units, a customer-scoped idempotency key, and a mock rail. The rail outcome is configured separately with `createMockTransferRail('success' | 'failure' | 'timeout')` in `src/mocks/rail/transfer-rail.ts`; it is never part of the transfer payload.
+
+Repeated submissions with the same customer and key return the original immutable transfer snapshot and reference. A changed source account, beneficiary, or amount is rejected as a conflict against the saved submission payload. Success writes one balanced EUR posting group; failure releases the available-funds reservation without a debit; timeout leaves the transfer pending and the amount reserved. A retry does not resubmit a timed-out transfer. `resetStore()` and `createRepository().reset()` clear transfers and idempotency records together with the fixture data and sessions.
+
+Run the focused feature and repository tests from `core-bank/` with:
+
+```sh
+pnpm vitest run src/features/transfers/submit-transfer.test.ts src/mocks/repository/index.test.ts
+```
 
 ## Demo walkthrough
 
@@ -140,6 +190,12 @@ Focused unit tests for the statement adapter and demo fixtures run with `pnpm te
 
 `src/features/payments/history.ts` exports `mountPaymentHistory(root, options)` as a framework-independent payment history view. It renders each status as text with ordered timestamps and exposes cancellation with a native keyboard-operable button only while scheduled or pending. Supply owner-authorized service methods through the options callbacks.
 
+### Transfer limits and balance checks
+
+`createPaymentService(repository, { limits })` applies configurable demo limits: `defaultPaymentLimits` is 100,000 EUR minor units (€1,000) per payment and 500,000 minor units (€5,000) per customer per UTC calendar day. These are demo assumptions, not production banking rules. A submission may include an explicit nonnegative EUR `fee` (default 0); this mock does not calculate fees. Amount plus fee is checked inclusively against both limits (exact limits are allowed) and against the source account's available balance for immediate payments. Scheduled payments are checked against the balance when they become due, and reserve amount plus fee at that point. Settlement debits and reversal restores amount plus fee through balanced ledger postings.
+
+Each payment stores its counted UTC day: the scheduled date for a future scheduled payment, otherwise the submission date from the repository clock. A past or immediate `scheduledFor` is treated as immediate, so it cannot move a payment into another day. Scheduled, pending and posted payments consume that day's capacity across all of the customer's accounts; failed and cancelled payments release it, and reversal releases it on the original counted day. Scheduled payments can only become pending when due, so they cannot post early against another day. An identical retry returns the original payment before any limit check and consumes nothing; a changed amount, fee or other field conflicts. Invalid currencies, negative or unsafe values and rejected submissions leave payments, balances, reservations and ledger entries unchanged. Checks and mutation run synchronously inside one repository instance, so concurrent calls in this single process cannot consume the same capacity or balance. Reset clears payments and idempotency state. The store view returned by `getStore()` is a detached snapshot and is not an authorization boundary.
+
 Payment records and live sessions are available only through the authorized payment service and authentication methods. The payment-history view tests run with `pnpm test`; the headless Chromium check is `node src/features/payments/history.browser.test.mjs`.
 
 ## Shared mock contracts
@@ -160,3 +216,7 @@ All data and behavior are simulated; use synthetic data only. There are no live 
 
 - [Product requirements](https://high-table.atlassian.net/wiki/spaces/SD/pages/1867777/Core+Bank+Simulation+Product+Requirements)
 - [Mock contracts and runbook](https://high-table.atlassian.net/wiki/spaces/SD/pages/1835010/Core+Bank+Simulation+Mock+Contracts+and+Runbook)
+
+## Simulation scenarios
+
+Customer-facing simulation reads go through `src/mocks/simulation/index.ts`, which checks the active simulated session and account ownership before applying a scenario. No scenario connects to a live banking or payment service. Run the application and its tests from `core-bank/` with the pnpm commands above.

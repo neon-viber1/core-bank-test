@@ -275,7 +275,7 @@ test('does not accept mutable public session rows obtained from the repository',
 test('keeps issued authorization immutable when session fields change before service construction', () => {
   const store = createFreshStore();
   let now = currentTime;
-  const sessionData: DemoSession = {
+  const sessionData: { -readonly [K in keyof DemoSession]: DemoSession[K] } = {
     customerId: 'customer-ray-01',
     role: 'customer',
     expiresAt: '2026-04-01T00:00:00.000Z',

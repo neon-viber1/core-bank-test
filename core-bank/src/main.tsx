@@ -8,3 +8,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <App />
   </React.StrictMode>,
 );
+
+// Scenario controls exist only in the development server; Vite removes this branch from production builds.
+if (import.meta.env.DEV) {
+  void import('./app/development.ts');
+}

@@ -293,7 +293,11 @@ test('scheduled payment fails at due time when funds are no longer available', (
 });
 
 test('insufficient immediate funds and insufficient posting leave balances and ledger atomic', () => {
-  const { repository, service, session } = setup();
+  const { repository, session } = setup();
+  // Raise the demo limits so the balance check, not the per-payment limit, rejects this amount.
+  const service = createPaymentService(repository, {
+    limits: { perPaymentMinor: startingBalance + 1, perCustomerDailyMinor: startingBalance + 1 },
+  });
   const before = structuredClone(repository.getStore());
   assert.throws(
     () =>

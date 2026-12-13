@@ -3,9 +3,11 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   testMatch: ['e2e/*.spec.ts', 'tests/*.spec.ts'],
+  testIgnore: ['src/features/audit/harness/**'],
   fullyParallel: false,
   reporter: 'list',
   use: {
+    launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] } : {},
     trace: 'retain-on-failure',
     ...devices['Desktop Chrome'],
   },
