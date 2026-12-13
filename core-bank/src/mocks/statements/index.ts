@@ -39,7 +39,7 @@ export type StatementService = {
 type StoreSource = RepositoryStore | (() => RepositoryStore);
 type SessionSnapshot = Readonly<Pick<DemoSession, 'customerId' | 'role' | 'expiresAt'>>;
 type IssuedSession = {
-  store: RepositoryStore;
+  sessions: DemoSession[];
   record: DemoSession;
   snapshot: SessionSnapshot;
 };
@@ -68,7 +68,7 @@ export function issueStatementSession(
   const record = Object.freeze({ ...snapshot });
   const capability = Object.freeze({}) as StatementSessionCapability;
   store.sessions.push(record);
-  issuedSessions.set(capability, { store, record, snapshot });
+  issuedSessions.set(capability, { sessions: store.sessions, record, snapshot });
   return capability;
 }
 
@@ -165,7 +165,7 @@ function getStoreFromSource(storeSource: StoreSource): RepositoryStore {
 
 function resolveStoreSource(storeSource: StoreSource): () => RepositoryStore {
   if (typeof storeSource === 'function') return storeSource;
-  if (storeSource === getStore()) return getStore;
+  if (storeSource.sessions === getStore().sessions) return getStore;
   return () => storeSource;
 }
 
@@ -178,7 +178,7 @@ function authorizeSession(
   const validExpiry = issued ? Date.parse(issued.snapshot.expiresAt) : Number.NaN;
   if (
     !issued
-    || issued.store !== store
+    || issued.sessions !== store.sessions
     || !store.sessions.includes(issued.record)
     || issued.snapshot.role !== 'customer'
     || !Number.isFinite(validExpiry)

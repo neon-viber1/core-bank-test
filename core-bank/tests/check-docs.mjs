@@ -1,6 +1,6 @@
+import process from 'node:process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 const testDirectory = dirname(fileURLToPath(import.meta.url));
@@ -25,7 +25,7 @@ const requiredContent = [
   'createFreshStore()',
   'replaces the nested fixture graph and clears sessions',
   'pnpm exec vitest run src/mocks/repository',
-  'node --experimental-strip-types --test src/features/transfers/transfer.test.ts',
+  'pnpm test:transfers',
   'Sign in',
   'checking and savings',
   'filter the activity list',

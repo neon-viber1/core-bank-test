@@ -1,9 +1,10 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import {
   createFreshStore,
   getStore,
+  post,
   resetStore,
   type DemoSession,
   type LedgerEntry,
@@ -34,12 +35,12 @@ function addEntry(
   store: ReturnType<typeof createFreshStore>,
   options: Partial<LedgerEntry> & Pick<LedgerEntry, 'id' | 'accountId' | 'amount' | 'createdAt'>,
 ): void {
-  store.ledgerEntries.push({
+  store.ledgerEntries = [...store.ledgerEntries, {
     postingGroupId: `posting-${options.id}`,
     status: 'posted',
     description: 'Synthetic transaction',
     ...options,
-  });
+  }];
 }
 
 test('builds safe EUR totals for posted account rows in the selected UTC month', () => {
@@ -164,7 +165,7 @@ test('rejects invalid currencies and unsafe ledger values or totals', () => {
     /safe integer EUR minor units/,
   );
 
-  store.ledgerEntries.pop();
+  store.ledgerEntries = store.ledgerEntries.slice(0, -1);
   addEntry(store, {
     id: 'ledger-unsafe-value', accountId: 'acct-checking-01',
     amount: { minor: Number.MAX_SAFE_INTEGER + 1, currency: 'EUR' },
@@ -175,7 +176,7 @@ test('rejects invalid currencies and unsafe ledger values or totals', () => {
     /safe integer EUR minor units/,
   );
 
-  store.ledgerEntries.pop();
+  store.ledgerEntries = store.ledgerEntries.slice(0, -1);
   addEntry(store, {
     id: 'ledger-overflow-one', accountId: 'acct-checking-01',
     amount: { minor: Number.MAX_SAFE_INTEGER, currency: 'EUR' },
@@ -243,10 +244,16 @@ test('does not accept mutable public session rows obtained from the repository',
     role: 'customer',
     expiresAt: '2026-04-01T00:00:00.000Z',
   });
-  addEntry(store, {
-    id: 'ledger-mara-private', accountId: 'acct-checking-02',
-    amount: { minor: 4_321, currency: 'EUR' }, createdAt: '2026-02-10T00:00:00.000Z',
-  });
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-02-10T00:00:00.000Z'));
+  try {
+    post([
+      { accountId: 'acct-checking-01', amount: { minor: -4_321, currency: 'EUR' } },
+      { accountId: 'acct-checking-02', amount: { minor: 4_321, currency: 'EUR' } },
+    ], { description: 'Synthetic private credit' });
+  } finally {
+    vi.useRealTimers();
+  }
   const service = createStatementService(getStore, () => currentTime);
   const exposedSessionRecord = getStore().sessions[0];
   const reconstructedSession = { ...exposedSessionRecord };
@@ -335,21 +342,25 @@ test('a service created from the default repository reacquires it after resetSto
     role: 'customer',
     expiresAt: '2026-04-01T00:00:00.000Z',
   });
-  store.ledgerEntries.push({
-    id: 'ledger-default-before-reset',
-    postingGroupId: 'posting-default-before-reset',
-    accountId: 'acct-checking-01',
-    amount: { minor: 777, currency: 'EUR' },
-    status: 'posted',
-    description: 'default reset marker',
-    createdAt: '2026-02-10T00:00:00.000Z',
-  });
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-02-10T00:00:00.000Z'));
+  try {
+    post(
+      [
+        { accountId: 'acct-checking-02', amount: { minor: -777, currency: 'EUR' } },
+        { accountId: 'acct-checking-01', amount: { minor: 777, currency: 'EUR' } },
+      ],
+      { description: 'default reset marker' },
+    );
+  } finally {
+    vi.useRealTimers();
+  }
   const service = createStatementService(store, () => currentTime);
-  assert.equal(getStore(), store);
+  assert.equal(getStore().sessions, store.sessions);
   assert.match(service.downloadCsv(session, 'acct-checking-01', '2026-02'), /default reset marker/);
 
   resetStore();
-  assert.notEqual(getStore(), store);
+  assert.notEqual(getStore().sessions, store.sessions);
   assert.throws(
     () => service.downloadCsv(session, 'acct-checking-01', '2026-02'),
     StatementAccessDeniedError,
@@ -361,15 +372,19 @@ test('a service created from the default repository reacquires it after resetSto
     role: 'customer',
     expiresAt: '2026-04-01T00:00:00.000Z',
   });
-  nextStore.ledgerEntries.push({
-    id: 'ledger-default-after-reset',
-    postingGroupId: 'posting-default-after-reset',
-    accountId: 'acct-checking-01',
-    amount: { minor: 888, currency: 'EUR' },
-    status: 'posted',
-    description: 'default post-reset marker',
-    createdAt: '2026-02-11T00:00:00.000Z',
-  });
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-02-11T00:00:00.000Z'));
+  try {
+    post(
+      [
+        { accountId: 'acct-checking-02', amount: { minor: -888, currency: 'EUR' } },
+        { accountId: 'acct-checking-01', amount: { minor: 888, currency: 'EUR' } },
+      ],
+      { description: 'default post-reset marker' },
+    );
+  } finally {
+    vi.useRealTimers();
+  }
   assert.match(service.downloadCsv(nextSession, 'acct-checking-01', '2026-02'), /default post-reset marker/);
 });
 

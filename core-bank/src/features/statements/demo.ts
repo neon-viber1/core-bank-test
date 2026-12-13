@@ -1,10 +1,9 @@
 import { mountStatementPage } from './index.ts';
 import { seedStatementDemoRows } from './demo-fixtures.ts';
-import { getStore, resetStore } from '../../mocks/repository/index.ts';
-import { issueStatementSession } from '../../mocks/statements/index.ts';
+import { createFreshStore } from '../../mocks/repository/index.ts';
+import { createStatementService, issueStatementSession } from '../../mocks/statements/index.ts';
 
-resetStore();
-const store = getStore();
+const store = createFreshStore();
 const query = new URLSearchParams(window.location.search);
 const session = query.get('access') === 'denied'
   ? undefined
@@ -16,9 +15,10 @@ const session = query.get('access') === 'denied'
       : '2099-01-01T00:00:00.000Z',
   });
 seedStatementDemoRows(store, query.has('long-description'));
-window.addEventListener('statement-demo-reset', () => resetStore(), { once: true });
+window.addEventListener('statement-demo-reset', () => { store.sessions.length = 0; }, { once: true });
 
 void mountStatementPage(document.querySelector<HTMLElement>('#app')!, {
   session,
+  service: createStatementService(store),
   initialMonth: query.get('month') ?? '2026-02',
 });

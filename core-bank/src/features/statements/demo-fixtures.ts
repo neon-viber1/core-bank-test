@@ -1,4 +1,4 @@
-import type { RepositoryStore } from '../../mocks/repository/index.ts';
+import type { LedgerEntry, RepositoryStore } from '../../mocks/repository/index.ts';
 
 const demoTransactions = [
   ['ledger-feb-credit', 12_345, 'Monthly salary', '2026-02-01T00:00:00.000Z'],
@@ -11,13 +11,14 @@ export function seedStatementDemoRows(
   includeLongDescription = false,
 ): void {
   let netMinor = 0;
+  const seededEntries: LedgerEntry[] = [];
   for (const [id, amountMinor, description, createdAt] of demoTransactions) {
     netMinor += amountMinor;
     const postingGroupId = `posting-${id}`;
     const rowDescription = includeLongDescription && id === 'ledger-feb-credit'
       ? `${description} ${'description'.repeat(32)}`
       : description;
-    store.ledgerEntries.push(
+    seededEntries.push(
       {
         id,
         postingGroupId,
@@ -38,6 +39,8 @@ export function seedStatementDemoRows(
       },
     );
   }
+
+  store.ledgerEntries = [...store.ledgerEntries, ...seededEntries];
 
   const checkingAccount = store.accounts.find(({ id }) => id === 'acct-checking-01');
   if (!checkingAccount) throw new Error('The synthetic checking fixture is unavailable.');
