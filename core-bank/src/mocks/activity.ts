@@ -136,8 +136,7 @@ export function createActivityAdapter(
       .filter((transaction) => !filters.status || transaction.status === filters.status)
       .filter((transaction) => {
         if (!merchantQuery) return true;
-        return [transaction.merchant, transaction.counterparty, transaction.description]
-          .some((value) => value?.toLocaleLowerCase().includes(merchantQuery));
+        return (transaction.merchant ?? transaction.counterparty ?? '').toLocaleLowerCase().includes(merchantQuery);
       })
       .sort((left, right) => right.date.localeCompare(left.date) || left.id.localeCompare(right.id));
 

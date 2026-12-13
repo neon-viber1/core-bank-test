@@ -150,3 +150,15 @@ test('excludes entries with a missing or unrecognised status instead of showing 
   assert.equal(adapter.getReceipt(session, 'txn-odd-missing'), null);
   assert.equal(adapter.getReceipt(session, 'txn-odd-typo'), null);
 });
+
+test('merchant filter ignores description text and matches counterparty only when merchant is absent', () => {
+  const { store, adapter, session } = createFixture();
+  const base = { postingGroupId: 'group-m', accountId: 'acct-checking-01', amount: { minor: -100, currency: 'EUR' as const }, status: 'posted' };
+  store.ledgerEntries = [
+    ...store.ledgerEntries,
+    { ...base, id: 'txn-desc', merchant: 'Hardware Store', description: 'Bought coffee mugs', createdAt: '2026-01-15T12:00:00.000Z' },
+    { ...base, id: 'txn-cp', counterparty: 'Coffee Roasters', description: 'Transfer', createdAt: '2026-01-16T12:00:00.000Z' },
+  ] as unknown as RepositoryStore['ledgerEntries'];
+  const ids = adapter.list(session, { merchant: 'coffee', startDate: '2026-01-15' }).items.map(({ id }) => id);
+  assert.deepEqual(ids, ['txn-cp']);
+});
