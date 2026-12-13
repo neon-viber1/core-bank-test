@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { it as test } from 'vitest';
 import {
   createRepository,
   getStore,
@@ -119,7 +119,9 @@ test('coalesces concurrent identical submissions for every rail outcome', async 
     const [first, second] = await Promise.all([firstPending, secondObserved, mutationCheck]);
 
     assert.equal(submissionCount, 1);
-    assert.strictEqual(second, first);
+    assert.notStrictEqual(second, first);
+    assert.deepStrictEqual(second, first);
+    assert.strictEqual(second.transfer, first.transfer);
     assert.equal(
       first.transfer.status,
       outcome === 'success' ? 'posted' : outcome === 'timeout' ? 'pending' : 'failed',

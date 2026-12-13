@@ -110,7 +110,8 @@ export async function submitTransfer(
     }
     const inFlight = pendingOperations.get(store)?.get(key);
     if (inFlight) {
-      return inFlight;
+      const shared = await inFlight;
+      return createSubmissionResult(shared.transfer, shared.reused);
     }
     if (!idempotencyRecord.result) {
       throw new Error('Transfer idempotency record has no completed result.');
@@ -212,7 +213,8 @@ export async function submitTransfer(
   };
   void operation.then(removeOperation, removeOperation);
 
-  return operation;
+  const first = await operation;
+  return createSubmissionResult(first.transfer, first.reused);
 }
 
 function samePayload(payload: TransferSubmissionPayload, request: TransferRequest): boolean {
