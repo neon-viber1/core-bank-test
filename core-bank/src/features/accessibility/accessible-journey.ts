@@ -1,3 +1,5 @@
+export {};
+
 const signInForm = requiredElement<HTMLFormElement>('sign-in-form');
 const codeInput = requiredElement<HTMLInputElement>('one-time-code');
 const codeError = requiredElement<HTMLParagraphElement>('code-error');
