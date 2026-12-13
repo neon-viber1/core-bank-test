@@ -94,6 +94,8 @@ function createPayment(status: Payment['status'] = 'pending'): Payment {
     sourceAccountId: 'acct-checking-01',
     beneficiaryId: 'beneficiary-ray-01',
     amount: { minor: 2_500, currency: 'EUR' },
+    fee: { minor: 0, currency: 'EUR' },
+    countedDay: '2026-01-15',
     idempotencyKey: 'transfer-25-eur',
     status,
     history: [
