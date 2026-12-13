@@ -98,6 +98,9 @@ function App() {
             <p className="eyebrow">FOUNDATION PREVIEW</p>
             <h2 id="placeholder-title">{activeLabel} is a placeholder</h2>
             <p>This destination is part of the simulated portal, but its feature is not implemented yet.</p>
+            {activeSection === 'beneficiaries' && (
+              <p><a href="/src/features/beneficiaries/index.html">Open the beneficiary simulation</a></p>
+            )}
             <a href="#overview">Back to overview</a>
           </section>
         )}

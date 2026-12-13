@@ -1,3 +1,4 @@
+/* global setTimeout, Buffer, fetch, WebSocket */
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -188,7 +189,8 @@ async function openBrowser(url, width, reducedMotion) {
       socket.close();
       try {
         process.kill(-browser.pid, 'SIGTERM');
-      } catch {}
+      } catch { // process already exited
+      }
       if (browser.exitCode === null && browser.signalCode === null) {
         await Promise.race([
           new Promise((resolve) => browser.once('exit', resolve)),
@@ -197,7 +199,8 @@ async function openBrowser(url, width, reducedMotion) {
       }
       try {
         process.kill(-browser.pid, 'SIGKILL');
-      } catch {}
+      } catch { // process already exited
+      }
       for (let attempt = 0; attempt < 5; attempt += 1) {
         try {
           await rm(profileDirectory, { recursive: true, force: true });
