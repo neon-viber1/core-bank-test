@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AccountOverviewAdapter, AccountOverviewData, AccountSummary } from '../../mocks/accounts/adapter.ts';
 import type { DemoSession } from '../../mocks/repository/index.ts';
 import { formatMoney, formatSignedMoney } from './format.ts';
@@ -21,6 +21,7 @@ const STATUS_LABEL = { pending: 'Pending', posted: 'Posted' } as const;
 export function AccountOverview({ session, adapter }: AccountOverviewProps) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     // `active` is cleared when the session, adapter or attempt changes, so a
@@ -50,7 +51,7 @@ export function AccountOverview({ session, adapter }: AccountOverviewProps) {
   return (
     <section className="ao" aria-labelledby="ao-title" aria-busy={state.kind === 'loading'}>
       <header className="ao__header">
-        <h1 id="ao-title">Your accounts</h1>
+        <h1 id="ao-title" ref={titleRef} tabIndex={-1}>Your accounts</h1>
         <p className="ao__sub">Current balances and recent activity</p>
       </header>
       <p className="ao__sr" role="status" aria-live="polite">
@@ -71,7 +72,11 @@ export function AccountOverview({ session, adapter }: AccountOverviewProps) {
         <div className="ao__notice ao__notice--error" role="alert">
           <h2>We could not load your accounts</h2>
           <p>Something went wrong in the simulation. Your data is unchanged.</p>
-          <button type="button" className="ao__button" onClick={() => setAttempt((n) => n + 1)}>
+          <button type="button" className="ao__button" onClick={() => {
+              // The button unmounts while retrying; keep keyboard users in place.
+              titleRef.current?.focus();
+              setAttempt((n) => n + 1);
+            }}>
             Try again
           </button>
         </div>

@@ -66,7 +66,9 @@ describe('AccountOverview', () => {
     const retry = screen.getByRole('button', { name: 'Try again' });
     expect(retry).toHaveFocus();
     await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { level: 1, name: 'Your accounts' })).toHaveFocus();
     expect(await screen.findByRole('list', { name: 'Accounts' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Your accounts' })).toHaveFocus();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
