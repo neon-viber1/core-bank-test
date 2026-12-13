@@ -1,5 +1,6 @@
+/// <reference types="node" />
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import {
   createFreshStore,
   getStore,
@@ -251,7 +252,7 @@ test('does not accept mutable public session rows obtained from the repository',
   const reconstructedSession = { ...exposedSessionRecord };
 
   assert.deepEqual(service.listAccounts(session).map(({ id }) => id), ['acct-checking-02']);
-  for (const untrustedSession of [exposedSessionRecord, reconstructedSession]) {
+  for (const untrustedSession of [exposedSessionRecord, reconstructedSession] as never[]) {
     assert.throws(() => service.listAccounts(untrustedSession), StatementAccessDeniedError);
     assert.throws(
       () => service.getStatement(untrustedSession, 'acct-checking-02', '2026-02'),
