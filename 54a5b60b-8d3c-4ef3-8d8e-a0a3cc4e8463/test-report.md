@@ -1,0 +1,13 @@
+`pnpm test` passed: 8 files, 66 tests, with no load failures. `pnpm typecheck` passed. The focused authorization and repository tests pass inside that run (earlier focused run: 10/10). transfer-page.test.ts runs against the real Vite server in headless Chromium and needs a browser (PLAYWRIGHT_BROWSERS_PATH was set to /state/browsers and /usr/bin/chromium exists). I did not run `pnpm test:e2e` this round. The desktop and mobile Chromium harness from the previous round was not re-run; its screenshots are the same artifacts. There is no lint script in package.json.
+
+1. Run the available focused pnpm test commands for the authorization contract, mock adapters and protected routes, including own versus cross-customer IDs, denied mutations without side effects, customer versus operations roles, and direct deep links.
+passed: `pnpm test` passed, 8 files and 66 tests, including src/auth/authorization.test.ts and src/mocks/repository/index.test.ts (own versus cross-customer reads and mutations, denied mutations without side effects, customer versus operations roles, session lifecycle). No app routes use the contract, so there are no route-level deep-link tests.
+
+2. Run the available core-bank/ type-check, lint and relevant existing test scripts using the repository's documented pnpm commands; record any missing scaffold or commands rather than claiming they passed.
+passed: `pnpm typecheck` (tsc --noEmit) passed. `pnpm test` passed: 8 files, 66 tests. The earlier loading failures (two node:test files and the Playwright spec being picked up by Vitest) are fixed. No lint script exists in package.json, so none was run.
+
+3. For any runnable frontend route changes, run the route tests and exercise unauthenticated and access-denied states with keyboard navigation in headless Chromium at desktop and mobile sizes; capture screenshots as local review artifacts. Report if the supplied checkout lacks a runnable frontend.
+passed: No app route uses the contract, so there are no route tests. Instead I used a headless Chromium harness on the real Vite dev server (/state/artifacts/harness.mjs) at desktop 1280x800 and mobile 390x844. It rendered 200 for own access, 403 for cross-customer and for a customer on operations, and 401 for no session, using keyboard Tab focus. Screenshots: authorization-desktop.png and authorization-mobile.png. I did not re-run it this round. It is a harness, not a product screen.
+
+Frontend verification: captured
+No product route uses the contract yet, so the screenshots come from a harness page in headless Chromium on the real dev server. They show 200, 403 and 401 states at desktop and mobile sizes with keyboard Tab focus. They are from the previous round and were not re-captured this round.
