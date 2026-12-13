@@ -64,6 +64,16 @@ The fixture repository contains two synthetic customers, Ray Penber and Mara Ven
 
 Tests inject a clock and deterministic code generation. Consumers can create an adapter with `createDemoAuthAdapter({ now, generateCode })`; omit both options for the default simulated behavior.
 
+### Sign-in and session recovery screens
+
+`src/features/auth/` holds the sign-in UI. It is not mounted by the app shell yet; `src/features/auth/index.html` is a standalone harness (`pnpm dev`, then open `/src/features/auth/index.html`, optionally with `?path=/accounts`).
+
+- Demo accounts come from `listDemoIdentities()`. The demo code hint is displayed for the simulation only.
+- Deep links: a protected path without a valid session redirects to `/sign-in?returnTo=<path>`. After sign-in the user returns to that path. Only in-app paths are accepted (`sanitizeReturnTo`); external, protocol-relative or malformed values fall back to `/`.
+- `SessionStore` is the single owner of the client session id, used by the login success path, sign-out, expiry handling and `guardRoute`.
+- Screens: code entry with invalid, expired and locked messages, a resend button disabled during the cooldown, a session-expired screen and sign-out.
+- The cooldown, code lifetime, attempt limit and session lifetime are the adapter's configured defaults (30 seconds, five minutes, three attempts, 30 minutes).
+
 ## Fixture repository
 
 `src/mocks/repository/index.ts` provides a deterministic in-memory fixture repository. It includes two synthetic customers, three masked accounts, two beneficiaries, an operations user and seeded identifiers such as `acct-checking-01`. `resetStore()` restores the same fixture state and clears simulated sessions. The repository is a fixture store, not an authorization boundary: consumers must enforce session ownership and payment invariants before changing or exposing data.
