@@ -1,16 +1,21 @@
-# Core Bank demo runbook
+# Core Bank Simulation
 
-This folder contains a deterministic in-memory mock repository, not a runnable banking portal. The repository-level [project note](../README.md) describes the simulation. There is no app shell, package manifest, authentication flow, transfer UI, or operations view in this checkout, so journey steps below are coverage targets unless explicitly described as supported by the fixture repository.
+A standalone React and TypeScript shell for a fictional banking portal, plus a deterministic in-memory mock repository, a simulated transfer journey and a synthetic Playwright walkthrough. All activity is simulated. Do not use real credentials or expect real banking or payment connections. The repository-level [project note](../README.md) describes the simulation.
+
+Not every journey is wired into the app shell yet. Each step below is labeled **available** (code and tests exist) or **target** (a requirement not yet implemented in the portal).
 
 ## Setup and reset
 
-- **Prerequisites:** Node.js 22.6 or newer for the built-in test runner and TypeScript stripping. TypeScript 5.4 or newer is only needed for the optional typecheck. There is no application dependency set or package manager command.
-- **Run the documentation check** from the repository root: `node core-bank/tests/check-docs.mjs`.
-- **Run mock repository tests** from `core-bank/`: `node --experimental-strip-types --test src/mocks/repository/index.test.ts`.
-- **Typecheck the repository module** from `core-bank/` when TypeScript is installed: `tsc --noEmit --strict --target ES2022 --module preserve --moduleResolution bundler --allowImportingTsExtensions src/mocks/repository/index.ts`.
-- **Run the app:** unavailable. There is no app entry point, `package.json`, or pnpm lockfile, so no install or start command is defined.
+- **Prerequisites:** Node.js `^22.22.2`, `^24.15.0` or `>=26.0.0`, and pnpm 9.14.2 or newer.
+- **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev`. The shell shows a top-menu navbar, the **Simulation** banner and placeholders for the other sections; sign-in, accounts and payments are not implemented in it.
+- **Checks:** `pnpm test` (Vitest), `pnpm exec playwright install chromium` then `pnpm test:e2e` (shell checks at desktop and mobile sizes), and `pnpm build`. Playwright output goes to `test-results/`; set `PLAYWRIGHT_OUTPUT_DIR` to change it.
+- **Documentation check** from the repository root: `node core-bank/tests/check-docs.mjs`.
+- **Mock repository tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository`. **Transfer tests** use `node:test`: `node --experimental-strip-types --test src/features/transfers/transfer.test.ts`. Plain `pnpm test` currently also collects those `node:test` files and `tests/e2e`, which fail under Vitest.
+- **Synthetic end-to-end harness:** a self-contained demo with its own mock server, described in [tests/e2e/README.md](tests/e2e/README.md). From `core-bank/`: `pnpm --dir tests/e2e install`, `pnpm --dir tests/e2e exec playwright install chromium`, `pnpm --dir tests/e2e build`, `pnpm --dir tests/e2e test`. To open it manually, run `pnpm --dir tests/e2e start` and visit `http://127.0.0.1:4173`.
 
-The current fixture repository at `src/mocks/repository/index.ts` provides `getStore()`, `resetStore()`, `createRepository()`, and `createFreshStore()`. Its deterministic fixtures contain two customers, three masked customer accounts, two beneficiaries (meeting the target of at least two), one operations user, opening ledger entries, and no sessions. `resetStore()` replaces the nested fixture graph and clears sessions; callers must reacquire the store after reset. These are mock data helpers, not an authorization boundary.
+### Fixture reset
+
+`src/mocks/repository/index.ts` provides `getStore()`, `resetStore()`, `createRepository()` and `createFreshStore()`. Its deterministic fixtures contain two customers (including Ray Penber), three masked customer accounts, two beneficiaries, one operations user, seeded identifiers such as `acct-checking-01`, opening ledger entries, and no sessions. `resetStore()` replaces the nested fixture graph and clears sessions; callers must reacquire the store afterward. The store is a fixture helper, not an authorization boundary.
 
 ```ts
 import { getStore, resetStore } from './src/mocks/repository/index.ts';
@@ -20,34 +25,36 @@ resetStore();
 const freshStore = getStore();
 ```
 
-## Demo walkthrough (target, not currently runnable)
+The e2e harness has its own reset, served only on a separate loopback control port (`CONTROL_PORT`, 4174). It restores initial balances, payees and reference reservations, and clears sessions.
 
-When the app journeys are implemented, use synthetic data and follow this path:
+## Demo walkthrough
 
-1. Sign in with the displayed demo account and simulated one-time code.
-2. Inspect checking and savings, current and available balances, and recent activity; filter the activity list.
-3. Create a beneficiary and review its masked details.
-4. Prepare a **€25.00** transfer. Review the source, beneficiary, amount, fee, delivery estimate, and reference before confirmation.
-5. Submit once and inspect the receipt and text status. Retry the same payload as the same customer with the same idempotency key; the target behavior is the original reference is returned and only one debit is recorded.
-6. Call `resetStore()` and reacquire the store. The fixture tests verify that the original fixture state is restored and simulated sessions are cleared.
+Use synthetic data only. The portal shell does not yet expose these steps; the e2e harness (`pnpm --dir tests/e2e start`) does.
 
-Only fixture inspection and reset are available here. Sign-in, activity filtering, beneficiary creation, transfer submission, payment receipts, and duplicate-submission behavior are not implemented; no demo code or observed transfer result is available.
+1. Sign in with the displayed demo account and one-time code. **Available in the e2e harness:** `demo.customer@corebank.test` / `246810`. Target in the portal shell.
+2. Inspect checking and savings, current and available balances, and recent activity; filter the activity list. **Available in the e2e harness.**
+3. Create a beneficiary and review its masked details. **Available in the e2e harness.**
+4. Prepare a **€25.00** transfer and review source, beneficiary, amount, fee, delivery estimate and reference before confirmation. **Available** in the e2e harness and in `src/features/transfers/` (the page is mounted by `src/features/transfers/index.html` and is not linked from the shell).
+5. Submit once and inspect the receipt and text status. Retry the same payload as the same customer with the same idempotency key: the original reference is returned and only one debit is recorded. **Covered** by the e2e walkthrough and `src/features/transfers/transfer.test.ts`.
+6. Reset (see above) and confirm the original fixture state and cleared sessions.
 
-## Failure and access coverage (targets, not currently runnable)
+## Failure and access coverage
 
-| Scenario | Target check | Availability here |
+| Scenario | Expected result | Where covered |
 | --- | --- | --- |
-| Invalid or expired one-time code | Reject sign-in, distinguish expiry, and enforce the resend cooldown. | No authentication flow or code controls. |
-| Insufficient funds | Reject without overdraft or partial posting. | No transfer submission or balance mutation. |
-| Deterministic simulated rail timeout | Show a recoverable failure and retry without a duplicate debit. | No payment rail simulation or transfer flow. |
-| Cancellation | Show a cancelled status and timestamped transition where applicable. | No payment status transitions. |
-| Operations audit | Operations role can search a read-only audit trail; customers cannot access operations routes. | One operations fixture exists, but no audit view or route authorization exists. |
-| Session expiry / role isolation | Expired sessions lose protected access; requests are authorized for their session and object owner. | Reset clears the fixture session list; session enforcement is not implemented. |
-| Reset | Restore identical fixtures and clear simulated sessions. | Implemented and covered by `src/mocks/repository/index.test.ts`. |
+| Invalid or expired one-time code | Sign-in is rejected; expiry is distinguished; resend cooldown applies. | e2e harness. Target in the portal shell. |
+| Insufficient funds | Rejected without overdraft or partial posting. | e2e harness and `transfer.test.ts`. |
+| Deterministic simulated rail timeout | Recoverable failure; retry with the same key does not duplicate the debit. | e2e harness and `transfer.test.ts`. |
+| Cancellation | Cancelled status; the hold is released. | e2e harness. |
+| Operations audit | Operations role can search a read-only audit trail; customers cannot reach operations routes. | e2e harness. Target in the portal shell. |
+| Session expiry / role isolation | Expired sessions lose protected access; requests are authorized for their session and object owner. | e2e harness and `transfer.test.ts`. |
+| Reset | Identical fixtures restored and sessions cleared. | `src/mocks/repository/index.test.ts` and the e2e harness. |
+
+These rows describe the harness and module tests, not the portal shell. This documentation update did not run the browser walkthrough.
 
 ## Screenshot checklist
 
-Capture these five views when the app is available:
+Capture these five views:
 
 - [ ] Sign-in.
 - [ ] Desktop account overview.
@@ -55,13 +62,21 @@ Capture these five views when the app is available:
 - [ ] Transfer review.
 - [ ] Transfer receipt.
 
-For each view, check the visible **Simulation** label, synthetic data and masked account details. Check status in text as well as color, visible keyboard focus, and usable mobile layout. On validation errors, check focus moves to the first invalid field; on success, check focus moves to the receipt heading. Also capture available failure and operations-audit states. This is a checklist only; this checkout has no rendered views to capture. No navigation is implemented: the runbook's left rail is a design reference, while the December 7, 2026 discussion calls for a top-menu navbar.
+For each view, check the visible **Simulation** label, synthetic data and masked account details. Check status in text as well as color, visible keyboard focus, and a usable mobile layout (single column). On validation errors, focus moves to the first invalid field; on success, focus moves to the receipt heading. Also capture available failure and operations-audit states. The e2e harness writes screenshots to `tests/e2e/test-results/` (or `ARTIFACT_DIR`). Navigation in the portal shell is a top-menu navbar, following the December 7, 2026 team discussion; the runbook's left rail is an earlier design reference.
+
+## Shared mock contracts
+
+`src/shared/contracts.ts` defines boundaries for authentication/session, accounts and activity, beneficiaries, transfers, operations audit and simulation reset. `Money` in `src/shared/money.ts` represents EUR using safe-integer minor units; use `createMoney` to validate values. Demo sessions carry a customer ID, role and expiry. Payment statuses are scheduled, pending, posted, failed, cancelled, and reversed, with timestamped transitions. The interfaces alone do not implement behavior.
 
 ## Ownership and boundaries
 
-The existing mock repository and its colocated tests are under `src/mocks/repository/`. The broader workstream boundaries assign mock adapters to `src/mocks/`, feature modules and their colocated tests to `src/features/`, and the app shell and shared package files to the foundation workstream. There are no feature modules or app shell in this checkout; those paths describe intended ownership, not existing implementation.
+- App shell (`src/App.tsx`, `src/main.tsx`, styles) and shared package files (`package.json`, lockfile, configs, `src/shared/`): foundation.
+- Feature modules and their colocated tests: `src/features/` (currently `transfers/`).
+- Mock adapters and the fixture repository: `src/mocks/` (`repository/`, `transfers/`).
+- Synthetic end-to-end harness: `tests/e2e/`.
+- Other features (sign-in, accounts, activity, beneficiaries, operations) have no feature module yet; their paths describe intended ownership.
 
-All data and behavior are simulated; use synthetic data only. There are no live banking APIs, identity provider, card networks, payment rails, real credentials, or real transactions. The mock currently seeds EUR amounts using integer minor units, and its opening ledger postings balance to zero per currency. The wider contract targets safe-integer EUR money, session- and owner-scoped authorization, atomic append-only double-entry postings, pending outbound payments reducing available balance before current balance changes on posting, and transfer submission keyed by customer plus idempotency key (same-payload retry returns the original payment; different-payload reuse conflicts). Suggested statuses are scheduled, pending, posted, failed, cancelled, and reversed. These wider invariants and payment behaviors are contract targets, not implemented or verified by this fixture repository.
+All data and behavior are simulated; use synthetic data only. There are no live banking APIs, identity provider, card networks, payment rails, real credentials, or real transactions. The contract targets safe-integer EUR integer minor units, session- and owner-scoped authorization, atomic append-only double-entry postings that sum to zero per currency, pending outbound payments reducing available balance before current balance changes on posting, and transfer submission keyed by customer plus idempotency key (same-payload retry returns the original payment; different-payload reuse conflicts). The fixture repository's opening ledger postings balance to zero per currency.
 
 ## References
 
