@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { it as test } from 'vitest';
 import {
   createRepository,
+  getRepository,
   getStore,
-  registerSession,
   resetStore,
   type DemoSession,
-  type RepositoryStore,
 } from '../../mocks/repository/index.ts';
 import {
   createMockTransferRail,
@@ -19,15 +18,18 @@ import {
   type TransferRequest,
 } from './submit-transfer.ts';
 
-const fixedNow = () => new Date('2026-12-11T12:00:00.000Z');
+const fixedNow = () => new Date('2026-01-15T10:05:00.000Z');
+
+const demoCodes: Record<string, string> = {
+  'customer-ray-01': '246810',
+  'customer-mara-02': '135790',
+};
 
 function createSession(
-  repository: { getStore: () => RepositoryStore },
+  repository: { authenticate: (customerId: string, code: string) => DemoSession },
   customerId = 'customer-ray-01',
-  expiresAt = '2026-12-11T13:00:00.000Z',
 ): DemoSession {
-  const session: DemoSession = { customerId, role: 'customer', expiresAt };
-  return registerSession(repository.getStore(), session);
+  return repository.authenticate(customerId, demoCodes[customerId]!);
 }
 
 function createRequest(session: DemoSession, overrides: Partial<TransferRequest> = {}): TransferRequest {
@@ -290,7 +292,8 @@ test('scopes the same idempotency key independently to each authorized customer'
 test('requires a current stored customer session on every submission', async () => {
   const repository = createRepository();
   const store = repository.getStore();
-  const expired = createSession(repository, 'customer-ray-01', '2026-12-11T11:59:59.000Z');
+  const expired = createSession(repository);
+  repository.advanceTime(31 * 60 * 1000);
   const rail = createMockTransferRail('success');
 
   await expectTransferError(
@@ -306,7 +309,7 @@ test('requires a current stored customer session on every submission', async () 
   const mutableStoredSession: DemoSession = {
     customerId: 'customer-ray-01',
     role: 'customer',
-    expiresAt: '2026-12-11T13:00:00.000Z',
+    expiresAt: '2026-01-15T11:00:00.000Z',
   };
   store.sessions.push(mutableStoredSession);
   await expectTransferError(
@@ -326,7 +329,7 @@ test('rechecks session validity before returning an idempotent retry result', as
 
   await expectTransferError(
     submitTransfer(repository.getStore(), rail, request, {
-      now: () => new Date('2026-12-11T14:00:00.000Z'),
+      now: () => new Date('2026-01-15T11:00:00.000Z'),
     }),
     'unauthorized',
   );
@@ -487,7 +490,7 @@ test('reset clears transfers and idempotency records and restores available fund
 test('the default reset path also clears transfer idempotency and reservations', async () => {
   resetStore();
   const store = getStore();
-  const session = createSession({ getStore: () => store });
+  const session = createSession(getRepository());
   const rail = createMockTransferRail('timeout');
 
   await submitTransfer(store, rail, createRequest(session), { now: fixedNow });

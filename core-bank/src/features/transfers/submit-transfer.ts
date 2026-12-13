@@ -77,7 +77,7 @@ export async function submitTransfer(
     !Number.isFinite(Date.parse(session.expiresAt)) ||
     Date.parse(session.expiresAt) <= Date.parse(timestamp) ||
     !Object.isFrozen(session) ||
-    !store.sessions.includes(session)
+    !repository.isActiveSession(session)
   ) {
     throw new TransferSubmissionError('unauthorized', 'A valid customer session is required.');
   }
