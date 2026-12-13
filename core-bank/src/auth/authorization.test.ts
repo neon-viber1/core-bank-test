@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { expect, test } from 'vitest';
 import { createAuthorizationContract } from './authorization.ts';
 import { createRepository, type DemoSession } from '../mocks/repository/index.ts';
 
@@ -27,7 +26,7 @@ test('allows owned reads and mutations but denies cross-customer IDs before hand
     (id) => store.accounts.find((account) => account.id === id),
     (account) => account.currentBalance.minor,
   );
-  assert.deepEqual(ownRead, { status: 200, body: 250_000 });
+  expect(ownRead).toEqual({ status: 200, body: 250_000 });
 
   const ownMutation = authorization.customerResourceRequest(
     'acct-checking-01',
@@ -38,7 +37,7 @@ test('allows owned reads and mutations but denies cross-customer IDs before hand
       return account.currentBalance.minor;
     },
   );
-  assert.deepEqual(ownMutation, { status: 200, body: 249_900 });
+  expect(ownMutation).toEqual({ status: 200, body: 249_900 });
 
   const deniedRead = authorization.customerResourceRequest(
     'acct-checking-02',
@@ -54,10 +53,10 @@ test('allows owned reads and mutations but denies cross-customer IDs before hand
     },
   );
 
-  assert.deepEqual(deniedRead, { status: 403, body: { error: 'access_denied' } });
-  assert.deepEqual(deniedMutation, { status: 403, body: { error: 'access_denied' } });
-  assert.equal(mutationCount, 1);
-  assert.equal(store.accounts.find(({ id }) => id === 'acct-checking-02')!.currentBalance.minor, initialBalance);
+  expect(deniedRead).toEqual({ status: 403, body: { error: 'access_denied' } });
+  expect(deniedMutation).toEqual({ status: 403, body: { error: 'access_denied' } });
+  expect(mutationCount).toBe(1);
+  expect(store.accounts.find(({ id }) => id === 'acct-checking-02')!.currentBalance.minor).toBe(initialBalance);
 });
 
 test('filters customer collections using each stored resource owner', () => {
@@ -68,10 +67,10 @@ test('filters customer collections using each stored resource owner', () => {
   );
   const result = authorization.customerCollection(repository.getStore().accounts);
 
-  assert.equal(result.status, 200);
+  expect(result.status).toBe(200);
   if (result.status === 200) {
-    assert.deepEqual(result.body.map(({ id }) => id), ['acct-checking-01', 'acct-savings-01']);
-    assert.equal(result.body.every(({ customerId }) => customerId === 'customer-ray-01'), true);
+    expect(result.body.map(({ id }) => id)).toEqual(['acct-checking-01', 'acct-savings-01']);
+    expect(result.body.every(({ customerId }) => customerId === 'customer-ray-01')).toBe(true);
   }
 });
 
@@ -84,16 +83,16 @@ test('denies customer access to operations reads and permits an operations sessi
     auditReadCount += 1;
     return ['synthetic audit entry'];
   });
-  assert.deepEqual(denied, { status: 403, body: { error: 'access_denied' } });
-  assert.equal(auditReadCount, 0);
+  expect(denied).toEqual({ status: 403, body: { error: 'access_denied' } });
+  expect(auditReadCount).toBe(0);
 
   currentSession = session('user-operations-01', 'operations');
   const allowed = authorization.operationsReadRequest(() => {
     auditReadCount += 1;
     return ['synthetic audit entry'] as const;
   });
-  assert.deepEqual(allowed, { status: 200, body: ['synthetic audit entry'] });
-  assert.equal(auditReadCount, 1);
+  expect(allowed).toEqual({ status: 200, body: ['synthetic audit entry'] });
+  expect(auditReadCount).toBe(1);
 });
 
 test('returns unauthenticated for missing, malformed, expired, signed-out and reset sessions', () => {
@@ -101,43 +100,40 @@ test('returns unauthenticated for missing, malformed, expired, signed-out and re
   const getCurrentSession = () => repository.getStore().sessions[0];
   const authorization = createAuthorizationContract(getCurrentSession, () => now);
 
-  assert.deepEqual(authorization.requireSession(), {
+  expect(authorization.requireSession()).toEqual({
     status: 401,
     body: { error: 'unauthenticated' },
   });
   let protectedHandlerCalls = 0;
-  assert.deepEqual(
-    authorization.operationsReadRequest(() => {
+  expect(authorization.operationsReadRequest(() => {
       protectedHandlerCalls += 1;
       return [];
-    }),
-    { status: 401, body: { error: 'unauthenticated' } },
-  );
-  assert.equal(protectedHandlerCalls, 0);
+    })).toEqual({ status: 401, body: { error: 'unauthenticated' } });
+  expect(protectedHandlerCalls).toBe(0);
 
   repository.getStore().sessions.push({
     customerId: 'customer-ray-01',
     role: 'customer',
     expiresAt: 'not-a-date',
   });
-  assert.equal(authorization.requireSession().status, 401);
+  expect(authorization.requireSession().status).toBe(401);
 
   repository.getStore().sessions[0] = session(
     'customer-ray-01',
     'customer',
     '2026-01-15T10:30:00.000Z',
   );
-  assert.equal(authorization.requireSession().status, 401);
+  expect(authorization.requireSession().status).toBe(401);
 
   repository.getStore().sessions[0] = session('customer-ray-01');
-  assert.equal(authorization.requireSession().status, 200);
+  expect(authorization.requireSession().status).toBe(200);
 
   repository.getStore().sessions.splice(0);
-  assert.equal(authorization.requireSession().status, 401);
+  expect(authorization.requireSession().status).toBe(401);
 
   repository.getStore().sessions.push(session('customer-ray-01'));
   repository.reset();
-  assert.deepEqual(authorization.requireSession(), {
+  expect(authorization.requireSession()).toEqual({
     status: 401,
     body: { error: 'unauthenticated' },
   });
@@ -152,8 +148,8 @@ test('fails closed when the session source or clock cannot be resolved', () => {
     () => new Date(Number.NaN),
   );
 
-  assert.equal(throwingSource.requireSession().status, 401);
-  assert.equal(invalidClock.requireSession().status, 401);
+  expect(throwingSource.requireSession().status).toBe(401);
+  expect(invalidClock.requireSession().status).toBe(401);
 });
 
 test('re-reads the simulated session source and evaluates expiration on every request', () => {
@@ -161,10 +157,10 @@ test('re-reads the simulated session source and evaluates expiration on every re
   let currentTime = now;
   const authorization = createAuthorizationContract(() => currentSession, () => currentTime);
 
-  assert.equal(authorization.requireSession().status, 200);
+  expect(authorization.requireSession().status).toBe(200);
   currentSession = undefined;
-  assert.equal(authorization.requireSession().status, 401);
+  expect(authorization.requireSession().status).toBe(401);
   currentSession = session('customer-ray-01');
   currentTime = new Date('2026-01-15T11:00:00.000Z');
-  assert.equal(authorization.requireSession().status, 401);
+  expect(authorization.requireSession().status).toBe(401);
 });
