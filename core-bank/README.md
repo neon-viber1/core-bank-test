@@ -8,9 +8,9 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 
 - **Prerequisites:** Node.js `^22.22.2`, `^24.15.0` or `>=26.0.0`, and pnpm 9.14.2 or newer.
 - **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev` (Vite prints the local URL). The shell shows a top-menu navbar, the **Simulation** banner and placeholders for the other sections, with a link to the beneficiary page. Sign-in, accounts and transfers are not mounted in it; they are standalone pages or components (see below).
-- **Checks:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest), `pnpm test:transfers` (`node:test`, Node.js 22.6 or newer), `pnpm exec playwright install chromium` then `pnpm test:e2e` (shell, sign-in and beneficiary checks in Chromium at desktop and mobile sizes), and `pnpm build`. Playwright output goes to `test-results/`; set `PLAYWRIGHT_OUTPUT_DIR` to change it and `SCREENSHOT_DIR` for the beneficiary screenshots.
+- **Checks:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest, including the transfer tests), `pnpm exec playwright install chromium` then `pnpm test:e2e` (shell, sign-in and beneficiary checks in Chromium at desktop and mobile sizes), and `pnpm build`. Playwright output goes to `test-results/`; set `PLAYWRIGHT_OUTPUT_DIR` to change it and `SCREENSHOT_DIR` for the beneficiary screenshots.
 - **Documentation check** from the repository root: `node core-bank/tests/check-docs.mjs`.
-- **Mock repository tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository`. **Transfer tests** use `node:test`: `node --experimental-strip-types --test src/features/transfers/transfer.test.ts`. The Vitest configuration excludes those files and `tests/e2e`.
+- **Mock repository tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository`. **Transfer tests** run with Vitest (`pnpm test:transfers`); the browser-based `transfer-page.test.ts` needs Chromium and is excluded from `pnpm test`, so run it with `pnpm test:transfer-page`. The Vitest configuration excludes the Playwright specs in `e2e` and `tests/e2e`.
 - **Synthetic end-to-end harness:** a self-contained demo with its own mock server, described in [tests/e2e/README.md](tests/e2e/README.md). From `core-bank/`: `pnpm --dir tests/e2e install`, `pnpm --dir tests/e2e exec playwright install chromium`, `pnpm --dir tests/e2e build`, `pnpm --dir tests/e2e test`. To open it manually, run `pnpm --dir tests/e2e start` and visit `http://127.0.0.1:4173`.
 
 ### Fixture reset
@@ -24,6 +24,10 @@ const storeBeforeReset = getStore();
 resetStore();
 const freshStore = getStore();
 ```
+
+`src/auth/authorization.ts` provides the shared simulated-session contract for protected mock request boundaries: it returns `401 unauthenticated` for absent, malformed, signed-out, reset, or expired sessions and `403 access_denied` for role or ownership failures. Resource helpers compare the session with the owner on the stored resource and filter collections by stored owner. Resolve the current session from the session source on every request. No portal route uses the helpers yet, so they are ready for feature integrations but are not wired to a UI route.
+
+The contract is applied at the account overview adapter and the transfer adapter. `guardRoute` is unchanged: deep-link role and expiry checks come from the demo auth adapter's `authorize`; a missing ID and another customer's ID return the same `403`. Authorization tests run with the fixture tests: `pnpm exec vitest run src/mocks/repository/index.test.ts src/auth/authorization.test.ts`. A browser check (`pnpm exec playwright test tests/authorization.spec.ts`) drives `tests/authorization-harness.html` by keyboard at desktop and mobile sizes; it is a review harness, not a product screen.
 
 The e2e harness has its own reset, served only on a separate loopback control port (`CONTROL_PORT`, 4174). It restores initial balances, payees and reference reservations, and clears sessions.
 
