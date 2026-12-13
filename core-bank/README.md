@@ -19,6 +19,9 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 
 The repository also exports shared `post()`, `reserve()`, `release()`, `getReservations()` and `reverse()` ledger operations for the default store; `createRepository()` returns an independent store with the same operations.
 
+`createRepository()` returns an independent store with the same operations. Authenticate the synthetic customers with `repository.authenticate(customerId, oneTimeCode)` (`246810` for Ray, `135790` for Mara) and revoke a session with `repository.revokeSession(session)`; reset revokes every issued session. Store snapshots redact payment records. Independent repositories (and `getRepository()` for the default one) keep a deterministic UTC clock starting at `2026-01-15T10:00:00.000Z`; the test-only `advanceTime(milliseconds)` exists only on `createRepository()` instances, and reset restores the clock. Ledger timestamps come from this clock.
+
+
 ```ts
 import { getStore, post, reserve, resetStore } from './src/mocks/repository/index.ts';
 
@@ -108,6 +111,14 @@ For each view, check the visible **Simulation** label, synthetic data and masked
 `src/mocks/statements/index.ts` provides customer-owned account listing, UTC calendar-month statements and CSV downloads. After simulated sign-in, call `issueStatementSession(store, sessionData)` and pass the returned opaque capability to the statement page. The store retains only a frozen session record, not that capability, so reading or reconstructing records through `getStore()` cannot authorize a request. Authorization data is snapshotted at issuance, independent of when the statement service is created; newly issued sessions work immediately. Account ownership and expiry are checked on every statement read and download. The default service resolves the current repository on every request, so `resetStore()` revokes old capabilities while newly issued sessions can use the mounted service. Empty months have zero totals and cannot be downloaded. The standalone page mount is `src/features/statements/index.ts`; the app shell can call `mountStatementPage(root, { session })` and include `statements.css` when integrating it. The feature is not yet wired into `src/App.tsx`, so it remains independently mountable.
 
 Focused unit tests for the statement adapter and demo fixtures run with `pnpm test`. The headless browser checks live in `e2e/statements.spec.ts` and run with `pnpm test:e2e`; they open the standalone page at `/src/features/statements/demo.html` on the Vite server.
+
+## Payment lifecycle
+
+`src/mocks/payments/index.ts` exports `createPaymentService(repository?)` for simulated submissions, due processing, settlement, cancellation, reversal, and owner-authorized payment history. Due processing requires an active customer session and processes only that customer's due payments. Customer payment reads and mutations require the active owner session. Omitting the repository uses the default resettable mock. Immediate submissions reserve available funds in pending status; future payments reserve when they become due. Scheduled times require valid calendar dates and no finer precision than milliseconds. Reservations, settlement and reversal use the shared repository ledger: settlement consumes the reservation with a balanced posting against the clearing account, cancellation and failure release it, and reversal appends compensating entries. Payment references and transition history are synthetic and reset with the repository.
+
+`src/features/payments/history.ts` exports `mountPaymentHistory(root, options)` as a framework-independent payment history view. It renders each status as text with ordered timestamps and exposes cancellation with a native keyboard-operable button only while scheduled or pending. Supply owner-authorized service methods through the options callbacks.
+
+Payment records and live sessions are available only through the authorized payment service and authentication methods. The payment-history view tests run with `pnpm test`; the headless Chromium check is `node src/features/payments/history.browser.test.mjs`.
 
 ## Shared mock contracts
 
