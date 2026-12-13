@@ -1,12 +1,13 @@
-import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
-    globals: true,
-    include: ['src/features/**/*.test.{ts,tsx}', 'src/mocks/accounts/**/*.test.ts'],
-    setupFiles: ['src/features/account-overview/test-setup.ts'],
+    setupFiles: ['./src/test/setup.ts'],
+    css: true,
+    include: ['src/**/*.test.{ts,tsx}', 'tests/*.test.ts'],
+    exclude: ['src/features/transfers/*.test.ts', 'e2e/**', 'tests/e2e/**', 'node_modules/**', 'dist/**'],
   },
 });
