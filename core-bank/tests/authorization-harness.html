@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Authorization contract harness (simulation)</title>
+<style>
+body{font:16px system-ui;margin:1rem;max-width:40rem}
+button{display:block;width:100%;margin:.5rem 0;padding:.75rem;font-size:1rem}
+button:focus-visible{outline:3px solid #0b3d91}
+output{display:block;margin-top:1rem;padding:1rem;border:2px solid #333}
+</style>
+</head>
+<body>
+<h1>Authorization contract harness</h1>
+<p><strong>Simulation</strong> – review harness, not a product screen.</p>
+<button id="own">Customer reads own account</button>
+<button id="cross">Customer reads another customer's account</button>
+<button id="ops">Customer opens operations audit</button>
+<button id="anon">No session opens account</button>
+<output id="result" role="status" aria-live="polite">No request made.</output>
+<script type="module">
+import { createAuthorizationContract } from '/src/auth/authorization.ts';
+import { createRepository } from '/src/mocks/repository/index.ts';
+const store = createRepository().getStore();
+const find = (id) => store.accounts.find((a) => a.id === id);
+const customer = { customerId: 'customer-ray-01', role: 'customer', expiresAt: '2999-01-01T00:00:00.000Z' };
+const show = (r) => {
+  const text = r.status === 200 ? 'Allowed (200)' : r.status === 403 ? 'Access denied (403)' : 'Sign in required (401)';
+  document.getElementById('result').textContent = `${text} ${JSON.stringify(r.body === undefined || typeof r.body === 'number' ? {} : r.body)}`;
+  document.getElementById('result').dataset.status = String(r.status);
+};
+const read = (c, id) => c.customerResourceRequest(id, find, (a) => a.id);
+document.getElementById('own').onclick = () => show(read(createAuthorizationContract(() => customer, () => new Date()), 'acct-checking-01'));
+document.getElementById('cross').onclick = () => show(read(createAuthorizationContract(() => customer, () => new Date()), 'acct-checking-02'));
+document.getElementById('ops').onclick = () => show(createAuthorizationContract(() => customer, () => new Date()).operationsReadRequest(() => []));
+document.getElementById('anon').onclick = () => show(read(createAuthorizationContract(() => undefined, () => new Date()), 'acct-checking-01'));
+</script>
+</body>
+</html>
