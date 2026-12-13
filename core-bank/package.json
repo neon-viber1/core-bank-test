@@ -13,8 +13,12 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
+    "test:transfers": "vitest run src/features/transfers/transfer.test.ts",
+    "test:transfer-page": "TRANSFER_PAGE_TESTS=1 vitest run src/features/transfers/transfer-page.test.ts",
     "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "e2e": "playwright test",
+    "typecheck": "tsc -b",
+    "lint": "eslint ."
   },
   "dependencies": {
     "react": "latest",
@@ -22,6 +26,7 @@
     "vite": "latest"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "latest",
     "@testing-library/jest-dom": "latest",
     "@testing-library/react": "latest",
@@ -30,8 +35,10 @@
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@vitejs/plugin-react": "latest",
+    "eslint": "^10.16.0",
     "jsdom": "latest",
-    "typescript": "latest",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
     "vitest": "latest"
   }
 }
