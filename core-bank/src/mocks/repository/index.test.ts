@@ -39,6 +39,7 @@ describe('mock fixture repository', () => {
     expect(store.beneficiaries).toHaveLength(2);
     expect(store.operationsUsers).toHaveLength(1);
     expect(store.sessions).toHaveLength(0);
+    expect('auditRecords' in store).toBe(false);
     expect(store.payments).toHaveLength(0);
 
     for (const account of store.accounts) {

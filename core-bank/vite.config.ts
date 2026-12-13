@@ -9,6 +9,6 @@ export default defineConfig({
     css: true,
     include: ['src/**/*.test.{ts,tsx}', 'tests/*.test.ts'],
     // transfer-page.test.ts launches Chromium; run it with `pnpm test:transfer-page`.
-    exclude: [...(process.env.TRANSFER_PAGE_TESTS ? [] : ['src/features/transfers/transfer-page.test.ts']), 'e2e/**', 'tests/e2e/**', 'src/**/*.browser.test.mjs', 'node_modules/**', 'dist/**'],
+    exclude: [...(process.env.TRANSFER_PAGE_TESTS ? [] : ['src/features/transfers/transfer-page.test.ts']), 'e2e/**', '**/harness/e2e/**', 'tests/e2e/**', 'src/**/*.browser.test.mjs', 'node_modules/**', 'dist/**'],
   },
 });

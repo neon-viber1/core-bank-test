@@ -1,3 +1,4 @@
+import { clearAuthenticatedSessions } from '../audit/session-authority.ts';
 import { registerRepositoryAccess } from './internal.ts';
 
 export type Money = {
@@ -159,6 +160,14 @@ export type Payment = {
   status: PaymentStatus;
   scheduledFor?: string;
   history: PaymentTransition[];
+};
+
+export type AuditRecord = {
+  actor: string;
+  action: 'session.sign_in' | 'payment.submitted';
+  result: 'success' | 'denied';
+  timestamp: string;
+  correlationId: string;
 };
 
 export type RepositoryStore = {
@@ -599,6 +608,7 @@ function createRepositoryWithAccess(
     getReservations: () => reservations.map(cloneReservation),
     reverse,
     reset: () => {
+      clearAuthenticatedSessions();
       resetGeneration += 1n;
       currentTime = Date.parse(fixtureTimestamp);
       revokeAll();
