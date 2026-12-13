@@ -158,7 +158,7 @@ export function mountActivityApp(options: AppOptions = {}): void {
         <label>Status<select name="status"><option value="">All statuses</option>${statusOrder.map((status) =>
           `<option value="${status}" ${selectedStatus === status ? 'selected' : ''}>${activityStatusText[status].label}</option>`
         ).join('')}</select></label>
-        <label>Merchant, counterparty or description<input name="merchant" type="search" value="${escapeHtml(draftValue('merchant', state.filters.merchant))}" placeholder="Search activity" /></label>
+        <label>Merchant<input name="merchant" type="search" value="${escapeHtml(draftValue('merchant', state.filters.merchant))}" placeholder="Search by merchant" /></label>
       </div>
       ${state.validation ? `<p class="validation" role="alert">${escapeHtml(state.validation)}</p>` : ''}
       <div class="filter-actions"><button type="submit">Apply filters</button><button class="secondary" type="button" data-action="clear-filters">Clear filters</button></div>

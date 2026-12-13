@@ -11,7 +11,7 @@ async function applyCombinedFilter(page: import('@playwright/test').Page): Promi
   await page.getByLabel('From date').fill('2026-01-03');
   await page.getByLabel('To date').fill('2026-01-10');
   await page.getByLabel('Status').selectOption('pending');
-  await page.getByLabel('Merchant, counterparty or description').fill('coffee');
+  await page.getByLabel('Merchant').fill('coffee');
   await page.getByRole('button', { name: 'Apply filters' }).click();
 }
 
@@ -36,7 +36,7 @@ test('shows all four plain-language status labels and preserves empty results', 
     await expect(page.locator('.status-label').filter({ hasText: status }).first()).toBeVisible();
   }
   await expect(page.locator('.status-explanation').filter({ hasText: 'did not complete and no final debit was made' }).first()).toBeVisible();
-  await page.getByLabel('Merchant, counterparty or description').fill('no matching shop');
+  await page.getByLabel('Merchant').fill('no matching shop');
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(page.getByRole('heading', { name: 'No activity found' })).toBeVisible();
 });
@@ -165,14 +165,14 @@ test('keeps keyboard focus on a sensible control after filtering and paging', as
 
 test('keeps typed but unapplied filter values when paging', async ({ page }) => {
   await startDemo(page);
-  await page.getByLabel('Merchant, counterparty or description').fill('Coffee');
+  await page.getByLabel('Merchant').fill('Coffee');
   await page.getByLabel('From date').fill('2026-01-03');
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByText('Page 2 of 2')).toBeVisible();
-  await expect(page.getByLabel('Merchant, counterparty or description')).toHaveValue('Coffee');
+  await expect(page.getByLabel('Merchant')).toHaveValue('Coffee');
   await expect(page.getByLabel('From date')).toHaveValue('2026-01-03');
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await expect(page.getByLabel('Merchant, counterparty or description')).toHaveValue('');
+  await expect(page.getByLabel('Merchant')).toHaveValue('');
 });
 
 test('announces results through a persistent live region outside the re-rendered page', async ({ page }) => {
