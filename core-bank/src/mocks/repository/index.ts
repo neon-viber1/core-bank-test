@@ -107,6 +107,10 @@ export type Payment = {
   sourceAccountId: string;
   beneficiaryId: string;
   amount: Money;
+  /** Explicit fee supplied with the submission; this mock does not calculate fees. */
+  fee: Money;
+  /** UTC calendar day (YYYY-MM-DD) against which the payment counts toward the daily limit. */
+  countedDay: string;
   idempotencyKey: string;
   status: PaymentStatus;
   scheduledFor?: string;
