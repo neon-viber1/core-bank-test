@@ -34,7 +34,8 @@ describe('portal shell', () => {
     render(<App />);
 
     const navigation = screen.getByRole('navigation', { name: 'Primary navigation' });
-    expect(within(navigation).getAllByRole('link')).toHaveLength(6);
+    expect(within(navigation).getAllByRole('link')).toHaveLength(7);
+    expect(within(navigation).getByRole('link', { name: 'Spending' })).toHaveAttribute('href', '#spending');
     expect(screen.getByRole('main')).toBeInTheDocument();
   });
 
@@ -50,5 +51,16 @@ describe('portal shell', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { name: 'Good morning, Ray' })).toBeVisible();
+  });
+});
+
+describe('spending destination', () => {
+  it('opens the spending view from the primary navigation and marks it current', async () => {
+    window.history.replaceState(null, '', '/');
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('link', { name: 'Spending' }));
+    expect(screen.getByRole('link', { name: 'Spending' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByTestId('spending-total')).toBeVisible();
   });
 });

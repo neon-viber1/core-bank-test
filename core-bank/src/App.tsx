@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SpendingPage } from './features/spending/SpendingPage.tsx';
 
 const sections = [
   { id: 'overview', label: 'Overview' },
@@ -6,6 +7,7 @@ const sections = [
   { id: 'payments', label: 'Payments' },
   { id: 'beneficiaries', label: 'Beneficiaries' },
   { id: 'activity', label: 'Activity' },
+  { id: 'spending', label: 'Spending' },
   { id: 'operations', label: 'Operations' },
 ] as const;
 
@@ -92,6 +94,8 @@ function App() {
               <span className="art-spark spark-two">✦</span>
             </div>
           </section>
+        ) : activeSection === 'spending' ? (
+          <SpendingPage />
         ) : (
           <section className="placeholder-card" aria-labelledby="placeholder-title">
             <span className="placeholder-icon" aria-hidden="true">⌁</span>

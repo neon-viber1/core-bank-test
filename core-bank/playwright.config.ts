@@ -16,6 +16,7 @@ export default defineConfig({
     { name: 'auth', testMatch: 'auth.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'authorization', testMatch: 'authorization.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'beneficiaries', testMatch: 'beneficiaries.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
+    { name: 'spending', testMatch: 'spending.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'activity', testMatch: 'activity.spec.ts', use: { baseURL: 'http://127.0.0.1:4174' } },
   ],
   webServer: [
