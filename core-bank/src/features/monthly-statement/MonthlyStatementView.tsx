@@ -16,7 +16,7 @@ const eur = (minor: number) => formatMoney({ minor, currency: 'EUR' });
 const accountName = ({ kind, maskedNumber }: StatementAccount) =>
   `${kind === 'checking' ? 'Checking' : 'Savings'} ${maskedNumber}`;
 
-type DownloadState = { selection: string; kind: 'done' | 'error' | 'denied' | 'nothing' };
+type DownloadState = { selection: string; kind: 'done' | 'error' | 'nothing' };
 
 export function MonthlyStatementView({ session, adapter }: {
   session: DemoSession | null;
@@ -52,6 +52,8 @@ export function MonthlyStatementView({ session, adapter }: {
   const [download, setDownload] = useState<DownloadState>();
   const downloading = useRef(false);
   const downloadState = download?.selection === selection ? download.kind : undefined;
+  // A denied download ends this session's view, whatever selection it was made for.
+  const [deniedSession, setDeniedSession] = useState<{ session: DemoSession | null } | null>(null);
 
   async function downloadCsv() {
     if (!statement || downloading.current) return;
@@ -62,11 +64,15 @@ export function MonthlyStatementView({ session, adapter }: {
       saveCsv(file.filename, file.csv);
       setDownload({ selection, kind: 'done' });
     } catch (error) {
-      const kind = error instanceof NoStatementError ? 'nothing' : isDeniedError(error) ? 'denied' : 'error';
-      setDownload({ selection, kind });
+      if (isDeniedError(error)) setDeniedSession({ session });
+      else setDownload({ selection, kind: error instanceof NoStatementError ? 'nothing' : 'error' });
     } finally {
       downloading.current = false;
     }
+  }
+
+  if (deniedSession && deniedSession.session === session) {
+    return <RequestNotice kind="denied" subject="your statement" onRetry={reload} />;
   }
 
   return (
@@ -147,8 +153,8 @@ export function MonthlyStatementView({ session, adapter }: {
           {downloadState === 'nothing' && (
             <p className="dp__notice" role="status">There is no statement to download for this selection.</p>
           )}
-          {(downloadState === 'error' || downloadState === 'denied') && (
-            <RequestNotice kind={downloadState} subject="your CSV download" onRetry={() => void downloadCsv()} />
+          {downloadState === 'error' && (
+            <RequestNotice kind="error" subject="your CSV download" onRetry={() => void downloadCsv()} />
           )}
         </>
       )}

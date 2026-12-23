@@ -34,6 +34,11 @@ for (const [device, size] of [['desktop', desktop], ['phone', phone]] as const) 
       await expect(name).toBeFocused();
       await expect(name).toHaveCSS('outline-style', 'solid');
       await expect(page.getByText('Enter a name for the goal.')).toBeVisible();
+      // Submitting from the button shows that focus moves to the first invalid field.
+      await page.getByRole('button', { name: 'Create goal' }).click();
+      await expect(name).toBeFocused();
+      await expect(page.getByText(/Enter an amount above zero/)).toBeVisible();
+      await expect(page.getByText('Enter a complete target date.')).toBeVisible();
       await expectNoHorizontalScroll(page);
 
       await page.keyboard.type('Emergency fund for unexpected household repairs');
@@ -51,6 +56,8 @@ for (const [device, size] of [['desktop', desktop], ['phone', phone]] as const) 
       await expect(fact(page, goal, 'Saved')).toHaveText('€250.50');
       await expect(fact(page, goal, 'Remaining')).toHaveText('€749.50');
       await expect(fact(page, goal, 'Progress')).toHaveText('25%');
+      await expect(fact(page, goal, 'Target')).toHaveText('€1,000.00');
+      await expect(fact(page, goal, 'Target date')).toHaveText('31 Dec 2026');
 
       await openFromNavigation(page, 'Spending');
       await openFromNavigation(page, 'Savings goals');

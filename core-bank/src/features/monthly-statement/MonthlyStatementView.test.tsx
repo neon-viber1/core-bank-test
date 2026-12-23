@@ -151,14 +151,24 @@ describe('MonthlyStatementView', () => {
     expect(screen.queryByRole('button', { name: 'Download CSV' })).not.toBeInTheDocument();
   });
 
-  it('denies a download once the session has expired', async () => {
+  it.each([
+    ['expired', (repository: ReturnType<typeof createRepository>) => repository.advanceTime(30 * 60 * 1000)],
+    ['revoked', (repository: ReturnType<typeof createRepository>, session: DemoSession) => repository.revokeSession(session)],
+  ] as const)('hides the loaded statement when a download is denied for an %s session', async (_kind, end) => {
     const files = captureDownloads();
     const { repository, session, adapter, user } = setup();
     render(<MonthlyStatementView session={session} adapter={adapter} />);
     await screen.findByRole('table');
-    repository.advanceTime(30 * 60 * 1000);
+    end(repository, session);
     await user.click(screen.getByRole('button', { name: 'Download CSV' }));
     expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeVisible();
+    for (const id of ['money-in', 'money-out', 'closing-balance']) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/••••/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download CSV' })).not.toBeInTheDocument();
     expect(files).toHaveLength(0);
   });
 

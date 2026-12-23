@@ -27,6 +27,20 @@ for (const [label, viewport] of [['desktop', desktop], ['phone', phone]] as cons
       await expect(rows(page).first()).toContainText('Next payment: 10 Jan 2026');
       await expect(rows(page).first()).toContainText('Past due by 5 days');
       await expect(rows(page).filter({ hasText: 'StreamBox Subscription' })).toContainText('Next payment: 9 Feb 2026');
+      for (const [payee, amount, next] of [
+        ['Daily Herald Digital', '€8.50', '10 Jan 2026'],
+        ['CloudNest Storage', '€2.99', '31 Jan 2026'],
+        ['FitHub Gym Membership', '€29.90', '2 Feb 2026'],
+        ['StreamBox Subscription', '€11.99', '9 Feb 2026'],
+      ] as const) {
+        const row = rows(page).filter({ hasText: payee });
+        await expect(row).toContainText(amount);
+        await expect(row).toContainText(`Next payment: ${next}`);
+      }
+      // Ended, irregular and two-month series in the demo data.
+      for (const payee of ['LensLoop Magazine', 'Sparkle Car Wash', 'AudioShelf Books']) {
+        await expect(page.getByText(payee)).toHaveCount(0);
+      }
       await expectNoHorizontalScroll(page);
       await page.screenshot({ path: shot(testInfo, `subscriptions-${label}-list.png`), fullPage: true });
     });

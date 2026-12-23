@@ -120,5 +120,26 @@ for (const [device, viewport] of [['desktop', desktop], ['phone', phone]] as con
       await expectNoHorizontalScroll(page);
       await page.screenshot({ path: shot(testInfo, `statement-${device}-empty-data.png`), fullPage: true });
     });
+
+    test('hides the loaded statement when a download is denied', async ({ page }, testInfo) => {
+      await open(page, viewport);
+      await expect(page.getByRole('table')).toBeVisible();
+      // Revoking directly sends no notification, like a session that runs out while the page is open.
+      await page.evaluate(async () => {
+        const sessions = '/src/features/demo-pages/session.ts';
+        const repository = '/src/mocks/repository/index.ts';
+        const { getDemoSession } = await import(/* @vite-ignore */ sessions);
+        const { getRepository } = await import(/* @vite-ignore */ repository);
+        getRepository().revokeSession(getDemoSession());
+      });
+      await page.getByRole('button', { name: 'Download CSV' }).click();
+      await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+      await expect(page.getByTestId('closing-balance')).toHaveCount(0);
+      await expect(page.getByRole('table')).toHaveCount(0);
+      await expect(page.getByLabel('Account', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Download CSV' })).toHaveCount(0);
+      await expectNoHorizontalScroll(page);
+      await page.screenshot({ path: shot(testInfo, `statement-${device}-denied.png`), fullPage: true });
+    });
   });
 }
