@@ -17,7 +17,7 @@ export default defineConfig({
     { name: 'authorization', testMatch: 'authorization.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'beneficiaries', testMatch: 'beneficiaries.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'spending', testMatch: 'spending.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
-    ...['savings-goals', 'subscriptions', 'card-controls', 'monthly-statement', 'portal-pages'].map((name) => (
+    ...['savings-goals', 'subscriptions', 'card-controls', 'monthly-statement', 'portal-pages', 'journeys'].map((name) => (
       { name, testMatch: `${name}.spec.ts`, use: { baseURL: 'http://127.0.0.1:4173' } }
     )),
     // The same four pages served from the production build.
