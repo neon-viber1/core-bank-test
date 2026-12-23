@@ -7,7 +7,7 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 ## Setup and reset
 
 - **Prerequisites:** Node.js `^22.22.2`, `^24.15.0` or `>=26.0.0`, and pnpm 9.14.2 or newer.
-- **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev` (Vite prints the local URL). The shell shows a top-menu navbar, the **Simulation** banner and placeholders for the other sections, with a link to the beneficiary page. Sign-in, accounts and transfers are not mounted in it; they are standalone pages or components (see below).
+- **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev` (Vite prints the local URL). The shell shows a top-menu navbar, the **Simulation** banner, the Spending page, the [four demo pages](#demo-pages) and placeholders for the other sections, with a link to the beneficiary page. The full sign-in journey, accounts and transfers are not mounted in it; they are standalone pages or components (see below).
 - **Checks:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest, including the transfer tests), `pnpm exec playwright install chromium` then `pnpm test:e2e` (shell, sign-in and beneficiary checks in Chromium at desktop and mobile sizes), and `pnpm build`. Playwright output goes to `test-results/`; set `PLAYWRIGHT_OUTPUT_DIR` to change it and `SCREENSHOT_DIR` for the beneficiary screenshots.
 - **Documentation check** from the repository root: `node core-bank/tests/check-docs.mjs`.
 - **Mock repository and payment tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository src/mocks/payments` (the payment tests include `limits.test.ts` for transfer limits). **Transfer tests** run with Vitest (`pnpm test:transfers`); the browser-based `transfer-page.test.ts` needs Chromium and is excluded from `pnpm test`, so run it with `pnpm test:transfer-page`. The Vitest configuration excludes the Playwright specs in `e2e` and `tests/e2e`.
@@ -19,9 +19,20 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 
 The repository also exports shared `post()`, `reserve()`, `release()`, `getReservations()` and `reverse()` ledger operations for the default store; `createRepository()` returns an independent store with the same operations.
 
+## Demo pages
+
+The top navigation has **Savings goals** (`#savings-goals`), **Subscriptions** (`#subscriptions`), **Card controls** (`#card-controls`) and **Monthly statement** (`#monthly-statement`). Run `pnpm dev`, open one of them and choose **Sign in as Ray Penber (demo)** or **Sign in as Mara Venn (demo)**. One session covers all four pages (and Spending then shows the same customer). It is kept in memory, so a tab reload signs you out. Signed-out, expired, reset and operations sessions are denied, and each customer sees and changes only their own data. Money is EUR in safe-integer minor units, and dates follow the UTC simulation clock (15 January 2026).
+
+- **Savings goals:** create a goal (name, target amount, a date after today) and record amounts saved towards it. Recording moves no money. Ray has two example goals; Mara has none. Goals cannot be edited or deleted.
+- **Subscriptions:** detected from the customer's outgoing payments: the same payee and amount in at least three consecutive months, about a month apart (within 5 days). A series more than 7 days overdue is treated as ended. The next date is one month after the latest payment (or that month's last day). Sources are the spending purchases, the ledger, and extra synthetic recurring payments in `src/mocks/subscriptions/data.ts`; those extras do not appear on the Spending page.
+- **Card controls:** freeze or unfreeze a masked simulated card, set or remove a monthly limit and turn online purchases on or off. The settings are saved and shown but **not enforced** on transfers or payments.
+- **Monthly statement:** choose one of the last 12 months (and an account) for money in, money out, the closing balance and a CSV download, built on the [statements feature](#statements-feature). It reads the ledger only, so the fixtures show entries in January 2026 alone; Spending purchases are not part of it. The default repository stamps new ledger postings with the real clock, so postings made through it fall outside the selectable months.
+
+Goals and card settings are kept in `sessionStorage` (they survive a reload) and return to their starting state on **Reset demo**. Shared code is in `src/features/demo-pages/` and `src/mocks/demo-pages/`. Tests are next to each feature and mock, with browser tests in `e2e/` (desktop and 360px, plus a check of the production build).
+
 ## Spending view
 
-The **Spending** link in the portal's top navigation (`#spending`) opens a customer-only view of simulated purchases across all of the signed-in customer's accounts. The shell has no sign-in screen yet, so the page signs in the synthetic demo customer Ray Penber (code `246810`); if that session is revoked or expires (for example after **Reset demo**) it offers a sign-in button.
+The **Spending** link in the portal's top navigation (`#spending`) opens a customer-only view of simulated purchases across all of the signed-in customer's accounts. It uses the [demo pages](#demo-pages) session if there is one; otherwise it signs in the synthetic demo customer Ray Penber (code `246810`); if that session is revoked or expires (for example after **Reset demo**) it offers a sign-in button.
 
 - **What counts:** outgoing EUR purchases with status posted or pending (pending ones are labelled). Incoming money, transfers between the customer's own accounts, beneficiary transfers, and failed, cancelled, reversed or scheduled items are excluded, as are non-EUR or non-safe-integer amounts. Money is EUR in safe-integer minor units.
 - **Categories:** Groceries, Dining, Transport, Shopping, Bills & utilities, Entertainment, Health and Other.
@@ -194,7 +205,7 @@ For each view, check the visible **Simulation** label, synthetic data and masked
 
 ## Statements feature
 
-`src/mocks/statements/index.ts` provides customer-owned account listing, UTC calendar-month statements and CSV downloads. After simulated sign-in, call `issueStatementSession(store, sessionData)` and pass the returned opaque capability to the statement page. The store retains only a frozen session record, not that capability, so reading or reconstructing records through `getStore()` cannot authorize a request. Authorization data is snapshotted at issuance, independent of when the statement service is created; newly issued sessions work immediately. Account ownership and expiry are checked on every statement read and download. The default service resolves the current repository on every request, so `resetStore()` revokes old capabilities while newly issued sessions can use the mounted service. Empty months have zero totals and cannot be downloaded. The standalone page mount is `src/features/statements/index.ts`; the app shell can call `mountStatementPage(root, { session })` and include `statements.css` when integrating it. The feature is not yet wired into `src/App.tsx`, so it remains independently mountable.
+`src/mocks/statements/index.ts` provides customer-owned account listing, UTC calendar-month statements and CSV downloads. After simulated sign-in, call `issueStatementSession(store, sessionData)` and pass the returned opaque capability to the statement page. The store retains only a frozen session record, not that capability, so reading or reconstructing records through `getStore()` cannot authorize a request. Authorization data is snapshotted at issuance, independent of when the statement service is created; newly issued sessions work immediately. Account ownership and expiry are checked on every statement read and download. The default service resolves the current repository on every request, so `resetStore()` revokes old capabilities while newly issued sessions can use the mounted service. Empty months have zero totals and cannot be downloaded. The standalone page mount is `src/features/statements/index.ts`; the app shell can call `mountStatementPage(root, { session })` and include `statements.css` when integrating it. The portal's **Monthly statement** page (`src/features/monthly-statement/`) is built on this service, adding the closing balance to the screen and to the CSV; the standalone page remains independently mountable.
 
 Focused unit tests for the statement adapter and demo fixtures run with `pnpm test`. The headless browser checks live in `e2e/statements.spec.ts` and run with `pnpm test:e2e`; they open the standalone page at `/src/features/statements/demo.html` on the Vite server.
 
@@ -220,7 +231,7 @@ Payment records and live sessions are available only through the authorized paym
 
 - App shell (`src/App.tsx`, `src/main.tsx`, styles) and shared package files (`package.json`, lockfile, configs, `src/shared/`): foundation.
 - Feature modules and their colocated tests: `src/features/` (`account-overview/`, `auth/`, `beneficiaries/`, `statements/`, `transfers/`).
-- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `repository/`, `statements/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
+- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `demo-pages/`, `savings-goals/`, `subscriptions/`, `card-controls/`, `monthly-statement/`, `repository/`, `statements/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
 - Synthetic end-to-end harness: `tests/e2e/`.
 - Activity filtering and operations audit have no feature module in `src/features/` yet; those paths describe intended ownership.
 

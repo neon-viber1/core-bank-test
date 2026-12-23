@@ -1,0 +1,11 @@
+.subs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.subs__title { margin: 0; color: #182b49; font-size: 20px; }
+.subs__intro { margin: 0; color: #43536b; font-size: 13px; }
+.subs .subs__total { color: #182b49; font-size: 28px; font-weight: 700; }
+.subs__list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.subs__item { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; }
+.subs__figures { text-align: right; }
+.subs .subs__amount { color: #182b49; font-size: 17px; font-weight: 700; }
+.subs__amount span { color: #43536b; font-size: 12px; font-weight: 400; }
+.subs .subs__late { color: #8a4b00; font-weight: 600; }
+@media (max-width: 480px) { .subs__figures { text-align: left; } }

@@ -6,36 +6,11 @@ import {
   type LedgerEntry,
   type MockRepository,
 } from '../repository/index.ts';
+import { getSharedState, type DemoScenario } from './state.ts';
 
 const defaultRepository: MockRepository = getRepository();
 
-type SharedSimulationState = {
-  scenario: DemoScenario;
-  listeners: Set<() => void>;
-  invalidators: Set<() => void>;
-};
-
-const sharedStates = new WeakMap<MockRepository, SharedSimulationState>();
-
-function getSharedState(repository: MockRepository): SharedSimulationState {
-  let state = sharedStates.get(repository);
-  if (!state) {
-    state = {
-      scenario: 'normal',
-      listeners: new Set(),
-      invalidators: new Set(),
-    };
-    sharedStates.set(repository, state);
-  }
-  return state;
-}
-
-export type DemoScenario =
-  | 'normal'
-  | 'empty-data'
-  | 'slow-requests'
-  | 'rail-timeout'
-  | 'rail-failure';
+export type { DemoScenario };
 
 export const demoScenarios: ReadonlyArray<{ id: DemoScenario; label: string }> = [
   { id: 'normal', label: 'Normal' },
