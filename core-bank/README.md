@@ -19,6 +19,18 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 
 The repository also exports shared `post()`, `reserve()`, `release()`, `getReservations()` and `reverse()` ledger operations for the default store; `createRepository()` returns an independent store with the same operations.
 
+## Spending view
+
+The **Spending** link in the portal's top navigation (`#spending`) opens a customer-only view of simulated purchases across all of the signed-in customer's accounts. The shell has no sign-in screen yet, so the page signs in the synthetic demo customer Ray Penber (code `246810`); if that session is revoked or expires (for example after **Reset demo**) it offers a sign-in button.
+
+- **What counts:** outgoing EUR purchases with status posted or pending (pending ones are labelled). Incoming money, transfers between the customer's own accounts, beneficiary transfers, and failed, cancelled, reversed or scheduled items are excluded, as are non-EUR or non-safe-integer amounts. Money is EUR in safe-integer minor units.
+- **Categories:** Groceries, Dining, Transport, Shopping, Bills & utilities, Entertainment, Health and Other.
+- **Categorization is rule-based:** simple case-insensitive, whole-word regular expressions applied to the purchase description only (`src/mocks/spending/categorize.ts`). When several rules match, the first rule in the list wins, so results are deterministic; unmatched descriptions are Other. There is no AI or machine-learning model, no network call and no purchase data leaves the app. Manual recategorization and custom rules are not supported.
+- **Periods (UTC calendar days, relative to the simulation clock):** This month (default), Last month, Last 3 months (current month and the two before), Last 12 months (current month and the eleven before) and a custom From/To range with both days included. Periods that include the current month end today. A custom range with a missing date or an end before the start shows a validation message and no totals.
+- **Filter and charts:** the category filter narrows the list, the total and the over-time chart; the by-category chart always shows every category for the period (amount and share) and marks the selected one. Both charts are drawn locally and provide their values as text for screen readers. Empty periods show an explanation; load failures show an error with **Try again**.
+- **Data:** purchases are synthetic fixtures in `src/mocks/spending/data.ts` (fictional merchants, November 2025 to January 2026 for each demo customer, every category including Other). They are kept apart from the ledger, so balances and zero-sum postings are unchanged. Customers can only read purchases on their own accounts; signed-out, expired, revoked, reset and operations sessions are denied. Reset restores the same purchase data.
+- **Tests:** `src/mocks/spending/*.test.ts`, `src/features/spending/SpendingView.test.tsx` and the browser test `e2e/spending.spec.ts` (`pnpm test:e2e`).
+
 ## Demo controls (development only)
 
 The **Simulation** label is always visible. When the app runs under `pnpm dev` (the Vite development server), a **Demo controls** section appears below the shell. It offers Normal, Empty data, Slow requests, Mock rail timeout and Mock rail failure, one active at a time; choose Normal to return to regular fixture reads. Empty data hides collection results without deleting fixtures or bypassing session and ownership checks.
