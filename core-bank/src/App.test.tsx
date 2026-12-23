@@ -34,7 +34,7 @@ describe('portal shell', () => {
     render(<App />);
 
     const navigation = screen.getByRole('navigation', { name: 'Primary navigation' });
-    expect(within(navigation).getAllByRole('link')).toHaveLength(6);
+    expect(within(navigation).getAllByRole('link')).toHaveLength(7);
     expect(screen.getByRole('main')).toBeInTheDocument();
   });
 

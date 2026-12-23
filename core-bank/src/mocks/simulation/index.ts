@@ -6,6 +6,8 @@ import {
   type LedgerEntry,
   type MockRepository,
 } from '../repository/index.ts';
+import { readSpendingRecords } from '../spending/adapter.ts';
+import type { SpendingRecord } from '../spending/records.ts';
 
 const defaultRepository: MockRepository = getRepository();
 
@@ -34,6 +36,7 @@ export type DemoScenario =
   | 'normal'
   | 'empty-data'
   | 'slow-requests'
+  | 'spending-failure'
   | 'rail-timeout'
   | 'rail-failure';
 
@@ -41,6 +44,7 @@ export const demoScenarios: ReadonlyArray<{ id: DemoScenario; label: string }> =
   { id: 'normal', label: 'Normal' },
   { id: 'empty-data', label: 'Empty data' },
   { id: 'slow-requests', label: 'Slow requests' },
+  { id: 'spending-failure', label: 'Spending load failure' },
   { id: 'rail-timeout', label: 'Mock rail timeout' },
   { id: 'rail-failure', label: 'Mock rail failure' },
 ];
@@ -81,6 +85,13 @@ export class MockRequestInvalidatedError extends Error {
   }
 }
 
+export class MockSpendingFailureError extends Error {
+  constructor() {
+    super('The simulated spending request failed.');
+    this.name = 'MockSpendingFailureError';
+  }
+}
+
 export type DemoSimulation = {
   getScenario: () => DemoScenario;
   selectScenario: (scenario: DemoScenario) => void;
@@ -90,6 +101,7 @@ export type DemoSimulation = {
   readAccounts: (session: DemoSession) => Promise<Account[]>;
   readLedgerEntries: (session: DemoSession) => Promise<LedgerEntry[]>;
   readBeneficiaries: (session: DemoSession) => Promise<Beneficiary[]>;
+  readSpending: (session: DemoSession) => Promise<SpendingRecord[]>;
   requestMockRail: (session: DemoSession, accountId: string) => Promise<{ status: 'accepted' }>;
   reset: () => void;
 };
@@ -204,6 +216,12 @@ export function createDemoSimulation(options: SimulationOptions): DemoSimulation
         return repository
           .getStore()
           .beneficiaries.filter(({ customerId }) => customerId === authorizedSession.customerId);
+      }),
+    readSpending: (session) =>
+      runRequest(session, (activeScenario, authorizedSession) => {
+        if (activeScenario === 'spending-failure') throw new MockSpendingFailureError();
+        if (activeScenario === 'empty-data') return [];
+        return readSpendingRecords(repository, authorizedSession);
       }),
     requestMockRail: (session, accountId) =>
       runRequest(session, async (activeScenario, authorizedSession) => {

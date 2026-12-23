@@ -7,7 +7,7 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 ## Setup and reset
 
 - **Prerequisites:** Node.js `^22.22.2`, `^24.15.0` or `>=26.0.0`, and pnpm 9.14.2 or newer.
-- **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev` (Vite prints the local URL). The shell shows a top-menu navbar, the **Simulation** banner and placeholders for the other sections, with a link to the beneficiary page. Sign-in, accounts and transfers are not mounted in it; they are standalone pages or components (see below).
+- **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev` (Vite prints the local URL). The shell shows a top-menu navbar, the **Simulation** banner and the [Spending view](#spending-view), and placeholders for the other sections, with a link to the beneficiary page. The sign-in screens, accounts and transfers are not mounted in it; they are standalone pages or components (see below).
 - **Checks:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest, including the transfer tests), `pnpm exec playwright install chromium` then `pnpm test:e2e` (shell, sign-in and beneficiary checks in Chromium at desktop and mobile sizes), and `pnpm build`. Playwright output goes to `test-results/`; set `PLAYWRIGHT_OUTPUT_DIR` to change it and `SCREENSHOT_DIR` for the beneficiary screenshots.
 - **Documentation check** from the repository root: `node core-bank/tests/check-docs.mjs`.
 - **Mock repository and payment tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository src/mocks/payments` (the payment tests include `limits.test.ts` for transfer limits). **Transfer tests** run with Vitest (`pnpm test:transfers`); the browser-based `transfer-page.test.ts` needs Chromium and is excluded from `pnpm test`, so run it with `pnpm test:transfer-page`. The Vitest configuration excludes the Playwright specs in `e2e` and `tests/e2e`.
@@ -21,7 +21,7 @@ The repository also exports shared `post()`, `reserve()`, `release()`, `getReser
 
 ## Demo controls (development only)
 
-The **Simulation** label is always visible. When the app runs under `pnpm dev` (the Vite development server), a **Demo controls** section appears below the shell. It offers Normal, Empty data, Slow requests, Mock rail timeout and Mock rail failure, one active at a time; choose Normal to return to regular fixture reads. Empty data hides collection results without deleting fixtures or bypassing session and ownership checks.
+The **Simulation** label is always visible. When the app runs under `pnpm dev` (the Vite development server), a **Demo controls** section appears below the shell. It offers Normal, Empty data, Slow requests, Spending load failure, Mock rail timeout and Mock rail failure, one active at a time; choose Normal to return to regular fixture reads. Spending load failure makes only the Spending view's read fail, so its error and **Try again** button can be checked: choose Normal, then try again. Empty data hides collection results without deleting fixtures or bypassing session and ownership checks.
 
 **Reset demo** restores the deterministic fixture set, clears all simulated sessions, returns the scenario to Normal and cancels in-flight mock requests so stale work cannot update the reset simulation. Sign in again afterwards to create a fresh simulated session. Reset requires the development server: `pnpm build` and `pnpm preview` omit the controls and their scenario-changing entry points, and the build fails if they leak into the production bundle.
 
@@ -173,6 +173,19 @@ Capture these five views:
 
 For each view, check the visible **Simulation** label, synthetic data and masked account details. Check status in text as well as color, visible keyboard focus, and a usable mobile layout (single column). On validation errors, focus moves to the first invalid field; on success, focus moves to the receipt heading. Also capture available failure and operations-audit states. The e2e harness writes screenshots to `tests/e2e/test-results/` (or `ARTIFACT_DIR`). Navigation in the portal shell is a top-menu navbar, following the December 7, 2026 team discussion; the runbook's left rail is an earlier design reference.
 
+## Spending view
+
+**Available.** Choose **Spending** in the top navigation and sign in as Ray Penber (demo code `246810`) or Mara Venn (`135790`). The view lists the signed-in customer's purchases from all their accounts, newest first, with pending ones labeled, and charts spending by category and over time.
+
+- **Periods** (UTC calendar days relative to the simulation's current date, `2026-01-15`): This month (default), Last month, Last 3 months and Last 12 months (both including the current month), and a custom range that includes both dates (years 2000 to 2099).
+- **Category filter:** narrows the list, the total and the over-time chart. The by-category chart always shows every category for the period and marks the selected one.
+- **What counts:** posted and pending purchases. Incoming money, transfers between your own accounts, beneficiary transfers and failed, cancelled or reversed items do not count.
+- **Data:** synthetic history with fictional merchants in `src/mocks/spending/records.ts`. It is separate from the ledger, so it does not change account balances, and payments made in the simulation do not appear in it.
+
+### Categories
+
+Categorization is rule-based: ordered regular expressions on the purchase description, with no AI or machine-learning model and no network calls. Matching ignores case and matches whole words only (`bar` does not match "Barber"). The first matching rule wins, in this order: Bills & utilities, Health, Transport, Groceries, Dining, Entertainment, Shopping. Anything unmatched is Other. The rules are in `src/features/spending/categorize.ts`; customers cannot change a category or add rules.
+
 ## Other simulated modules
 
 - **Beneficiaries:** a standalone page at `/src/features/beneficiaries/index.html`, backed by `src/mocks/coreBankMock.ts` (deterministic sample beneficiaries and a demo customer session; reloading resets the data, and `CoreBankMock.reset()` restores the fixtures and invalidates sessions). Account identifiers must contain 5–34 letters or numbers after spaces are removed; this is input validation only, and displayed identifiers are masked to their final four characters. Payments to inactive beneficiaries are rejected.
@@ -207,8 +220,8 @@ Payment records and live sessions are available only through the authorized paym
 ## Ownership and boundaries
 
 - App shell (`src/App.tsx`, `src/main.tsx`, styles) and shared package files (`package.json`, lockfile, configs, `src/shared/`): foundation.
-- Feature modules and their colocated tests: `src/features/` (`account-overview/`, `auth/`, `beneficiaries/`, `statements/`, `transfers/`).
-- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `repository/`, `statements/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
+- Feature modules and their colocated tests: `src/features/` (`account-overview/`, `auth/`, `beneficiaries/`, `spending/`, `statements/`, `transfers/`).
+- Mock adapters and the fixture repository: `src/mocks/` (`accounts/`, `repository/`, `spending/`, `statements/`, `transfers/`, plus `auth.ts` and `coreBankMock.ts`).
 - Synthetic end-to-end harness: `tests/e2e/`.
 - Activity filtering and operations audit have no feature module in `src/features/` yet; those paths describe intended ownership.
 

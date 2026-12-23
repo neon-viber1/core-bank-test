@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { SpendingView } from './features/spending/SpendingView.tsx';
+import { getStore, type DemoSession } from './mocks/repository/index.ts';
 
 const sections = [
   { id: 'overview', label: 'Overview' },
@@ -6,6 +8,7 @@ const sections = [
   { id: 'payments', label: 'Payments' },
   { id: 'beneficiaries', label: 'Beneficiaries' },
   { id: 'activity', label: 'Activity' },
+  { id: 'spending', label: 'Spending' },
   { id: 'operations', label: 'Operations' },
 ] as const;
 
@@ -18,6 +21,9 @@ function getSectionFromHash(): SectionId {
 
 function App() {
   const [activeSection, setActiveSection] = useState<SectionId>(getSectionFromHash);
+  const [session, setSession] = useState<DemoSession | null>(null);
+  const customerName = getStore().customers.find(({ id }) => id === session?.customerId)?.name ?? 'Ray Penber';
+  const firstName = customerName.split(' ')[0];
   const activeLabel = sections.find(({ id }) => id === activeSection)?.label ?? 'Overview';
 
   useEffect(() => {
@@ -45,8 +51,8 @@ function App() {
           ))}
         </nav>
         <div className="profile-chip" aria-label="Demo profile">
-          <span className="profile-avatar" aria-hidden="true">R</span>
-          <span>Ray Penber</span>
+          <span className="profile-avatar" aria-hidden="true">{customerName[0]}</span>
+          <span>{customerName}</span>
         </div>
       </header>
 
@@ -60,11 +66,13 @@ function App() {
         <div className="page-heading">
           <div>
             <p className="eyebrow">CUSTOMER PORTAL</p>
-            <h1>{activeSection === 'overview' ? 'Good morning, Ray' : activeLabel}</h1>
+            <h1>{activeSection === 'overview' ? `Good morning, ${firstName}` : activeLabel}</h1>
             <p className="page-subtitle">
               {activeSection === 'overview'
                 ? 'Your simulated banking workspace is ready.'
-                : `${activeLabel} workspace`}
+                : activeSection === 'spending'
+                  ? 'Where your money goes, by category and over time.'
+                  : `${activeLabel} workspace`}
             </p>
           </div>
           <span className="date-chip">DEMO ENVIRONMENT</span>
@@ -92,6 +100,8 @@ function App() {
               <span className="art-spark spark-two">✦</span>
             </div>
           </section>
+        ) : activeSection === 'spending' ? (
+          <SpendingView session={session} onSessionChange={setSession} />
         ) : (
           <section className="placeholder-card" aria-labelledby="placeholder-title">
             <span className="placeholder-icon" aria-hidden="true">⌁</span>

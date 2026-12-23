@@ -18,7 +18,7 @@ test('development panel selects scenarios and announces reset results accessibly
   assert.ok(select);
   assert.ok(status);
   assert.ok(reset);
-  assert.equal(select.options.length, 5);
+  assert.equal(select.options.length, 6);
   assert.equal(select.getAttribute('aria-label'), null);
   assert.equal(root.querySelector('label[for="demo-scenario"]')?.textContent, 'Active scenario');
   assert.equal(status.getAttribute('aria-live'), 'polite');

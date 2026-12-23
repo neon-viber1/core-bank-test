@@ -476,6 +476,30 @@ h2 {
   }
 }
 
+/* Too narrow for one row: the links move below the brand and profile. */
+@media (min-width: 761px) and (max-width: 900px) {
+  .site-header {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-top: 14px;
+  }
+
+  .primary-nav {
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+
+  .primary-nav a {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+
+  .profile-chip {
+    margin-left: auto;
+  }
+}
+
 @media (max-width: 760px) {
   .site-header {
     min-height: auto;

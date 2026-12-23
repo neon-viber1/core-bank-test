@@ -1,3 +1,4 @@
+import { setSpendingSource, spendingChangedEvent } from '../features/spending/source.ts';
 import { mountDemoControlsPanel } from '../features/demo-controls/panel.ts';
 import { createDemoSimulation } from '../mocks/simulation/index.ts';
 import { signOutAndClearSession } from './session-actions.ts';
@@ -20,6 +21,10 @@ const controls = root.querySelector<HTMLElement>('#demo-controls');
 if (!controls) throw new Error('The development controls are missing.');
 
 mountDemoControlsPanel(controls, simulation, true);
+
+// The spending view follows the selected scenario and notices a demo reset.
+setSpendingSource((spendingSession) => simulation.readSpending(spendingSession));
+simulation.subscribe(() => window.dispatchEvent(new Event(spendingChangedEvent)));
 
 let session: DemoSession | null = null;
 let renderVersion = 0;
