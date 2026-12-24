@@ -10,6 +10,7 @@ import {
   type SavingsGoalsAdapter,
   type SavingsGoalView,
 } from '../../mocks/savings-goals/index.ts';
+import { parseEuroAmount } from '../../mocks/demo-pages/amount.ts';
 import type { DemoSession } from '../../mocks/repository/index.ts';
 import { formatMoney } from '../account-overview/format.ts';
 import { RequestNotice } from '../demo-pages/RequestNotice.tsx';
@@ -149,7 +150,8 @@ function GoalCard({ goal, session, adapter, onSaved, onDenied }: FormProps & { g
     void submit(async (requestId) => {
       const updated = await adapter.recordSaved(session, goal.id, amount, requestId);
       setAmount('');
-      onSaved(`Recorded ${eur(updated.savedMinor - goal.savedMinor)} towards ${goal.name}.`);
+      // Not the change in total: the list may still be reloading after an earlier record.
+      onSaved(`Recorded ${eur(parseEuroAmount(amount)!)} towards ${updated.name}.`);
     }, invalid);
   }
 

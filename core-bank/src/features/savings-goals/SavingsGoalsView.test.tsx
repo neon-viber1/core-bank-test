@@ -113,6 +113,37 @@ describe('SavingsGoalsView', () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
+  it('confirms only the amount just recorded while the list is still reloading', async () => {
+    const repository = createRepository();
+    const waiting: (() => void)[] = [];
+    const adapter = createSavingsGoalsAdapter({
+      repository,
+      wait: () => new Promise<void>((resolve) => { waiting.push(resolve); }),
+    });
+    const session = repository.authenticate('customer-ray-01', '246810');
+    const user = userEvent.setup();
+    createDemoSimulation({ repository, development: true }).selectScenario('slow-requests');
+    render(<SavingsGoalsView session={session} adapter={adapter} />);
+    // Requests finish one at a time, oldest first.
+    const finishNext = () => act(async () => waiting.shift()!());
+    await finishNext();
+    const input = screen.getByLabelText('Amount saved towards Summer holiday (EUR)');
+
+    await user.type(input, '50{Enter}');
+    await finishNext();
+    expect(screen.getByRole('status')).toHaveTextContent('Recorded €50.00 towards Summer holiday.');
+
+    // The reload that follows the first record is still waiting, so the card shows the old total.
+    expect(within(goalCard('Summer holiday')).getByText('€450.00')).toBeVisible();
+    const save = waiting.length; // The save is the next request made; its list reload follows.
+    await user.type(input, '10{Enter}');
+    await act(async () => waiting.splice(save, 1)[0]!());
+    expect(screen.getByRole('status')).toHaveTextContent('Recorded €10.00 towards Summer holiday.');
+
+    while (waiting.length > 0) await finishNext();
+    expect(within(goalCard('Summer holiday')).getByText('€510.00')).toBeVisible();
+  });
+
   it('recovers from a failed load and a failed save', async () => {
     const { adapter, session, user } = setup(mara);
     adapter.failNext();

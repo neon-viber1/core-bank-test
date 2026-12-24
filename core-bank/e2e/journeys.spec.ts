@@ -324,3 +324,23 @@ test('A denied download removes the loaded statement', async ({ page }, testInfo
   await expect(page.getByRole('button', { name: 'Download CSV' })).toHaveCount(0);
   await capture(page, testInfo, '11-denied-download.png');
 });
+
+test('A second saved amount is confirmed on its own while the list is still reloading', async ({ page }, testInfo) => {
+  await page.setViewportSize(desktop);
+  await start(page, 'Savings goals');
+  await expect(heading(page, 'Summer holiday')).toBeVisible();
+  await scenario(page).selectOption('slow-requests');
+  const input = page.getByLabel('Amount saved towards Summer holiday (EUR)');
+  const record = goalCard(page, 'Summer holiday').getByRole('button', { name: 'Record amount' });
+
+  await input.fill('50');
+  await record.click();
+  await expect(page.getByText('Recorded €50.00 towards Summer holiday.')).toBeVisible();
+  // The delayed list reload has not arrived, so the card still shows the earlier total.
+  await expect(goalFact(page, 'Summer holiday', 'Saved')).toHaveText('€450.00');
+  await input.fill('10');
+  await record.click();
+  await expect(page.getByText('Recorded €10.00 towards Summer holiday.')).toBeVisible();
+  await expect(goalFact(page, 'Summer holiday', 'Saved')).toHaveText('€510.00');
+  await capture(page, testInfo, '12-second-record.png');
+});
