@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { SpendingPage } from './features/spending/SpendingPage.tsx';
+import { SavingsGoalsPage } from './features/savings-goals/SavingsGoalsPage.tsx';
+import { SubscriptionsPage } from './features/subscriptions/SubscriptionsPage.tsx';
+import { CardControlsPage } from './features/card-controls/CardControlsPage.tsx';
+import { MonthlyStatementPage } from './features/monthly-statement/MonthlyStatementPage.tsx';
+import { getDemoCustomerName } from './features/demo-pages/session.ts';
+import { useDemoSession } from './features/demo-pages/useDemoSession.ts';
 
 const sections = [
   { id: 'overview', label: 'Overview' },
@@ -8,8 +14,19 @@ const sections = [
   { id: 'beneficiaries', label: 'Beneficiaries' },
   { id: 'activity', label: 'Activity' },
   { id: 'spending', label: 'Spending' },
+  { id: 'savings-goals', label: 'Savings goals' },
+  { id: 'subscriptions', label: 'Subscriptions' },
+  { id: 'card-controls', label: 'Card controls' },
+  { id: 'monthly-statement', label: 'Monthly statement' },
   { id: 'operations', label: 'Operations' },
 ] as const;
+
+const demoPages: Partial<Record<(typeof sections)[number]['id'], () => ReactNode>> = {
+  'savings-goals': SavingsGoalsPage,
+  subscriptions: SubscriptionsPage,
+  'card-controls': CardControlsPage,
+  'monthly-statement': MonthlyStatementPage,
+};
 
 type SectionId = (typeof sections)[number]['id'];
 
@@ -21,6 +38,11 @@ function getSectionFromHash(): SectionId {
 function App() {
   const [activeSection, setActiveSection] = useState<SectionId>(getSectionFromHash);
   const activeLabel = sections.find(({ id }) => id === activeSection)?.label ?? 'Overview';
+
+  const DemoPage = demoPages[activeSection];
+  // Name the customer who is signed in; elsewhere the portal keeps its default demo profile.
+  const signedInName = getDemoCustomerName(useDemoSession());
+  const profileName = signedInName ?? (DemoPage ? 'Signed out' : 'Ray Penber');
 
   useEffect(() => {
     const syncSectionFromHash = () => setActiveSection(getSectionFromHash());
@@ -47,8 +69,8 @@ function App() {
           ))}
         </nav>
         <div className="profile-chip" aria-label="Demo profile">
-          <span className="profile-avatar" aria-hidden="true">R</span>
-          <span>Ray Penber</span>
+          <span className="profile-avatar" aria-hidden="true">{profileName.charAt(0)}</span>
+          <span>{profileName}</span>
         </div>
       </header>
 
@@ -62,7 +84,7 @@ function App() {
         <div className="page-heading">
           <div>
             <p className="eyebrow">CUSTOMER PORTAL</p>
-            <h1>{activeSection === 'overview' ? 'Good morning, Ray' : activeLabel}</h1>
+            <h1>{activeSection === 'overview' ? `Good morning, ${(signedInName ?? 'Ray').split(' ')[0]}` : activeLabel}</h1>
             <p className="page-subtitle">
               {activeSection === 'overview'
                 ? 'Your simulated banking workspace is ready.'
@@ -96,6 +118,8 @@ function App() {
           </section>
         ) : activeSection === 'spending' ? (
           <SpendingPage />
+        ) : DemoPage ? (
+          <DemoPage />
         ) : (
           <section className="placeholder-card" aria-labelledby="placeholder-title">
             <span className="placeholder-icon" aria-hidden="true">⌁</span>

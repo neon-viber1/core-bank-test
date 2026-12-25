@@ -152,11 +152,16 @@ function statementToCsv(statement: Statement): string {
       csvCell(row.description),
       csvCell(formatSignedEur(row.amountMinor)),
     ].join(',')),
-    [csvCell('Credits'), csvCell(formatEur(statement.creditsMinor))].join(','),
-    [csvCell('Debits'), csvCell(formatEur(statement.debitsMinor))].join(','),
+    statementCsvAmountLine('Credits', statement.creditsMinor),
+    statementCsvAmountLine('Debits', statement.debitsMinor),
     [csvCell('Net'), csvCell(formatSignedEur(statement.netMinor))].join(','),
   ];
   return `${lines.join('\r\n')}\r\n`;
+}
+
+/** One labelled, unsigned amount line in the statement CSV's quoting and money format. */
+export function statementCsvAmountLine(label: string, minor: number): string {
+  return [csvCell(label), csvCell(formatEur(minor))].join(',');
 }
 
 function getStoreFromSource(storeSource: StoreSource): RepositoryStore {

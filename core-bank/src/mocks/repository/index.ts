@@ -285,6 +285,8 @@ export type MockRepository = {
   isActiveSession: (session: DemoSession) => boolean;
   revokeSession: (session: DemoSession) => void;
   reset: () => RepositoryStore;
+  /** Registers a callback that runs on every reset, for state kept outside the store. */
+  onReset: (listener: () => void) => () => void;
   post: (
     legs: PostingLeg[],
     options?: { description?: string; consumeReservationId?: string; allowClearingAccount?: boolean },
@@ -330,6 +332,7 @@ function createRepositoryWithAccess(
   let issuedSessions = new WeakSet<DemoSession>();
   let activeSessions: DemoSession[] = [];
   const paymentLedger = new Map<string, PaymentLedgerRecord>();
+  const resetListeners = new Set<() => void>();
   const createInitialStore = (generation = 0n): RepositoryStore => {
     const initialStore = providedStore ? structuredClone(providedStore) : createFreshStore();
     const initialLedgerEntries = initialStore.ledgerEntries.map((entry) => ({
@@ -618,7 +621,14 @@ function createRepositoryWithAccess(
       setLedgerEntries = attachLedgerHistory(store, ledgerEntries);
       reservations = [];
       reversals.clear();
+      for (const listener of resetListeners) listener();
       return view();
+    },
+    onReset: (listener: () => void) => {
+      resetListeners.add(listener);
+      return () => {
+        resetListeners.delete(listener);
+      };
     },
   };
 

@@ -17,6 +17,11 @@ export default defineConfig({
     { name: 'authorization', testMatch: 'authorization.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'beneficiaries', testMatch: 'beneficiaries.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'spending', testMatch: 'spending.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
+    ...['savings-goals', 'subscriptions', 'card-controls', 'monthly-statement', 'portal-pages', 'journeys'].map((name) => (
+      { name, testMatch: `${name}.spec.ts`, use: { baseURL: 'http://127.0.0.1:4173' } }
+    )),
+    // The same four pages served from the production build.
+    { name: 'built-app', testMatch: 'built-app.spec.ts', use: { baseURL: 'http://127.0.0.1:4175' } },
     { name: 'activity', testMatch: 'activity.spec.ts', use: { baseURL: 'http://127.0.0.1:4174' } },
   ],
   webServer: [
@@ -31,6 +36,12 @@ export default defineConfig({
       url: 'http://127.0.0.1:4174/activity',
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
+    },
+    {
+      command: 'pnpm build && pnpm preview --host 127.0.0.1 --port 4175 --strictPort',
+      url: 'http://127.0.0.1:4175',
+      reuseExistingServer: !process.env.CI,
+      timeout: 90_000,
     },
   ],
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? './test-results',

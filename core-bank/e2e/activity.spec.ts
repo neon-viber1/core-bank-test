@@ -210,3 +210,14 @@ test('announces results through a persistent live region outside the re-rendered
   expect(await handle?.evaluate((node) => node.isConnected)).toBe(true);
   expect(await handle?.evaluate((node) => node.closest('main') === null)).toBe(true);
 });
+
+test('lists the four demo pages in the shared navigation', async ({ page }) => {
+  await startDemo(page);
+  const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+  for (const [name, hash] of [['Savings goals', 'savings-goals'], ['Subscriptions', 'subscriptions'], ['Card controls', 'card-controls'], ['Monthly statement', 'monthly-statement']]) {
+    await expect(nav.getByRole('link', { name, exact: true })).toHaveAttribute('href', `/#${hash}`);
+  }
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect(nav.getByRole('link', { name: 'Monthly statement' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});

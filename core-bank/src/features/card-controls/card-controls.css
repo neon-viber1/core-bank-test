@@ -1,0 +1,8 @@
+.cc__number { font-size: 16px; font-weight: 600; color: #182b49; }
+.cc__state { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0 0 14px; }
+.cc__state dt { font-size: 12px; font-weight: 600; }
+.cc__state dd { margin: 2px 0 0; color: #182b49; font-size: 16px; font-weight: 700; }
+.cc__status { margin: 0; color: #076b63; font-size: 13px; font-weight: 600; }
+.cc__status:empty { position: absolute; }
+.cc__button[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
+.cc__limit-actions { padding-top: 20px; }
