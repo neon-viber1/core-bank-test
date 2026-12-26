@@ -5,6 +5,8 @@ import { NoStatementError, type StatementAccount } from '../../mocks/statements/
 import { formatMoney, formatSignedMoney } from '../account-overview/format.ts';
 import { RequestNotice } from '../demo-pages/RequestNotice.tsx';
 import { isDeniedError, useDemoRequest } from '../demo-pages/useDemoRequest.ts';
+import { DiscoveryControls } from '../transaction-discovery/DiscoveryControls.tsx';
+import { defaultDiscovery, discoverTransactions, type Discovery } from '../transaction-discovery/discovery.ts';
 import '../demo-pages/demo-pages.css';
 import './monthly-statement.css';
 
@@ -27,6 +29,7 @@ export function MonthlyStatementView({ session, adapter }: {
   const currentMonth = months[0]!;
   const [chosenMonth, setMonth] = useState<string>();
   const [accountId, setAccountId] = useState<string>();
+  const [discovery, setDiscovery] = useState(defaultDiscovery);
   const month = chosenMonth && months.includes(chosenMonth) ? chosenMonth : currentMonth;
 
   const load = useCallback(() => adapter.load(session, { accountId, month }), [adapter, session, accountId, month]);
@@ -123,7 +126,14 @@ export function MonthlyStatementView({ session, adapter }: {
 
       {data && statement && (
         <>
-          <Summary statement={statement} now={data.now} account={account} current={month === currentMonth} />
+          <Summary
+            statement={statement}
+            now={data.now}
+            account={account}
+            current={month === currentMonth}
+            discovery={discovery}
+            onDiscoveryChange={setDiscovery}
+          />
           <div className="dp__card">
             <div className="dp__actions">
               <button
@@ -138,7 +148,7 @@ export function MonthlyStatementView({ session, adapter }: {
               <span id={`${ids}-download-hint`}>
                 {statement.rows.length === 0
                   ? 'There is nothing to download for a month with no transactions.'
-                  : 'The file has the transactions and figures shown above.'}
+                  : 'The file contains all transactions and figures for the selected account and month.'}
               </span>
             </div>
           </div>
@@ -162,13 +172,16 @@ export function MonthlyStatementView({ session, adapter }: {
   );
 }
 
-function Summary({ statement, account, current, now }: {
+function Summary({ statement, account, current, now, discovery, onDiscoveryChange }: {
   statement: MonthlyStatement;
   account: StatementAccount | undefined;
   current: boolean;
   now: string;
+  discovery: Discovery;
+  onDiscoveryChange: (discovery: Discovery) => void;
 }) {
   const title = `${monthName(statement.month)}${account ? ` · ${accountName(account)}` : ''}`;
+  const rows = discoverTransactions(statement.rows, discovery);
   return (
     <>
       <div className="dp__card">
@@ -196,8 +209,18 @@ function Summary({ statement, account, current, now }: {
 
       <div className="dp__card">
         <h3>Transactions</h3>
+        <DiscoveryControls
+          label="Transaction discovery"
+          discovery={discovery}
+          onChange={onDiscoveryChange}
+          className="dp__form ms__discovery"
+          fieldClassName="dp__field"
+          buttonClassName="dp__button dp__button--secondary"
+        />
         {statement.rows.length === 0 ? (
           <p role="status">No transactions in {monthName(statement.month)}.</p>
+        ) : rows.length === 0 ? (
+          <p role="status">No transactions match your search.</p>
         ) : (
           <table className="ms__table">
             <caption className="dp__sr">Transactions for {title}</caption>
@@ -205,7 +228,7 @@ function Summary({ statement, account, current, now }: {
               <tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Amount</th></tr>
             </thead>
             <tbody>
-              {statement.rows.map((row, index) => (
+              {rows.map((row, index) => (
                 <tr key={index}>
                   <td><time dateTime={row.date}>{dayName(row.date)}</time></td>
                   <td>{row.description}</td>

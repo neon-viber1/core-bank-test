@@ -2,6 +2,8 @@
 .ms__figures div { min-width: 0; padding: 12px; border: 1px solid #e8edf3; border-radius: 8px; }
 .ms__figures dt { font-size: 12px; font-weight: 600; }
 .ms__figures dd { margin: 4px 0 0; color: #182b49; font-size: 20px; font-weight: 700; }
+.ms__discovery { align-items: flex-end; margin: 12px 0; }
+.ms__discovery select:disabled { border-color: #b7c2ce; background: #e2e7ed; color: #5a6b80; cursor: not-allowed; }
 .ms__table { width: 100%; border-collapse: collapse; }
 .ms__table th, .ms__table td { padding: 8px 6px; border-bottom: 1px solid #e8edf3; text-align: left; vertical-align: top; }
 .ms__table th:first-child, .ms__table td:first-child { padding-left: 0; }

@@ -58,7 +58,7 @@ test('signing out hides data on every page and another customer gets only their 
   // Spending follows the same customer instead of showing the default customer's purchases.
   await openFromNavigation(page, 'Spending');
   await expect(page.getByTestId('spending-total')).toBeVisible();
-  await expect(page.getByText('Mara Venn', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Demo profile').getByText('Mara Venn', { exact: true })).toBeVisible();
   await expect(page.getByText('City Transit Ticket')).toBeVisible();
   await expect(page.getByText('StreamBox Subscription')).toBeVisible();
   await expect(page.getByTestId('spending-total')).not.toHaveText('€261.59');

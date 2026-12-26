@@ -1,0 +1,30 @@
+.budget {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  color: #43536b;
+  font-size: 13px;
+}
+
+.sp__card.budget > h3, .budget p { margin: 0; }
+.budget__fields, .budget__form { display: flex; flex-wrap: wrap; gap: 12px; }
+.budget__fields { align-items: flex-start; }
+.budget__form { align-items: flex-end; }
+.budget__form .sp__field { flex-grow: 0; }
+.budget__hint { color: #43536b; font-size: 12px; }
+
+.budget__summary {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 6px;
+  background: #f1f6fa;
+}
+
+.budget__facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
+.budget__facts div { min-width: 0; }
+.budget__facts dd { margin: 2px 0 0; color: #182b49; font-weight: 700; }
+.budget progress { width: 100%; height: 12px; accent-color: #1c4a72; }
+.budget__error { color: #8a1c14; font-weight: 600; }
+.budget__success { color: #076b63; font-weight: 600; }
+.budget button[aria-disabled='true'] { opacity: 0.7; cursor: wait; }

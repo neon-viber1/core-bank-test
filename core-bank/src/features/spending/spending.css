@@ -8,6 +8,9 @@
 .sp select:focus-visible, .sp input:focus-visible, .sp__button:focus-visible { outline: 3px solid #edab46; outline-offset: 2px; }
 .sp input[aria-invalid='true'] { border-color: #b3261e; }
 .sp__button { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 6px; background: #1c4a72; color: #fff; font-weight: 600; cursor: pointer; }
+.sp__discovery { margin-top: 12px; }
+.sp__discovery .sp__button { border: 1px solid #1c4a72; background: #fff; color: #1c4a72; }
+.sp__discovery .sp__button:disabled, .sp__discovery select:disabled { border-color: #b7c2ce; background: #e2e7ed; color: #5a6b80; cursor: not-allowed; }
 .sp__notice, .sp__empty, .sp__card, .sp__summary { padding: 18px 20px; border: 1px solid #e8edf3; border-radius: 10px; background: #fff; overflow-wrap: anywhere; }
 .sp__notice h3, .sp__empty h3, .sp__card h3 { margin: 0 0 6px; color: #182b49; font-size: 15px; }
 .sp__notice p, .sp__empty p { margin: 0 0 10px; color: #43536b; font-size: 13px; }

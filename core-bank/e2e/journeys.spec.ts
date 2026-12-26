@@ -144,7 +144,7 @@ test('Signed-out customers see nothing and each customer sees only their own dat
   await signIn(page, 'Mara Venn');
   await openFromNavigation(page, 'Spending');
   await expect(page.getByTestId('spending-total')).toBeVisible();
-  await expect(page.getByText('Mara Venn', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Demo profile').getByText('Mara Venn', { exact: true })).toBeVisible();
   await expect(page.getByText('City Transit Ticket')).toBeVisible();
   await expect(page.getByTestId('spending-total')).not.toHaveText('€261.59');
   await capture(page, testInfo, '04-own-data-only.png');

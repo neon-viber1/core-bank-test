@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { formatMoney } from '../account-overview/format.ts';
 import {
   periodOptions,
@@ -11,13 +11,15 @@ import {
   type SpendingSummary,
 } from '../../mocks/spending/index.ts';
 import type { DemoSession } from '../../mocks/repository/index.ts';
+import { DiscoveryControls } from '../transaction-discovery/DiscoveryControls.tsx';
+import { defaultDiscovery, discoverTransactions, type Discovery } from '../transaction-discovery/discovery.ts';
 import './spending.css';
 
 type State =
   | { kind: 'loading' }
   | { kind: 'error' }
   | { kind: 'denied' }
-  | { kind: 'ready'; data: SpendingSummary };
+  | { kind: 'ready'; data: SpendingSummary; session: DemoSession | null };
 
 export type SpendingViewProps = {
   session: DemoSession | null;
@@ -26,17 +28,19 @@ export type SpendingViewProps = {
   onSignIn?: () => void;
   /** The simulation's current instant, used only to validate the custom range before requesting data. */
   now: string;
+  budgetPanel?: ReactNode;
 };
 
 const eur = (minor: number) => formatMoney({ minor, currency: 'EUR' });
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const formatDay = (iso: string) => dateFormat.format(new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso));
 
-export function SpendingView({ session, adapter, onSignIn, now }: SpendingViewProps) {
+export function SpendingView({ session, adapter, onSignIn, now, budgetPanel }: SpendingViewProps) {
   const [periodId, setPeriodId] = useState<PeriodId>('this-month');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [category, setCategory] = useState<SpendingCategory | 'all'>('all');
+  const [discovery, setDiscovery] = useState(defaultDiscovery);
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const ids = useId();
@@ -60,7 +64,7 @@ export function SpendingView({ session, adapter, onSignIn, now }: SpendingViewPr
     adapter
       .fetchSpending(session, { period: { id: periodId, from: from || undefined, to: to || undefined }, category })
       .then(
-        (data) => active && setState({ kind: 'ready', data }),
+        (data) => active && setState({ kind: 'ready', data, session }),
         (error: unknown) => {
           const code = (error as { code?: string })?.code;
           if (active) setState({ kind: code === 'unauthenticated' || code === 'access-denied' ? 'denied' : 'error' });
@@ -71,7 +75,8 @@ export function SpendingView({ session, adapter, onSignIn, now }: SpendingViewPr
     };
   }, [session, adapter, periodId, rangeKey, category, attempt, validation]);
 
-  const data = state.kind === 'ready' && !validation ? state.data : null;
+  const data = state.kind === 'ready' && state.session === session && !validation ? state.data : null;
+  const periodText = data ? `${formatDay(data.period.from)} to ${formatDay(data.period.to)}` : '';
   const announcement = validation
     ? ''
     : state.kind === 'loading'
@@ -150,28 +155,35 @@ export function SpendingView({ session, adapter, onSignIn, now }: SpendingViewPr
         </div>
       )}
 
-      {data && <Results data={data} />}
+      {data && (
+        <div className="sp__summary" aria-label="Spending total">
+          <p className="sp__total-label">
+            {data.category === 'all' ? 'Total spent' : `Total spent on ${data.category}`} · {data.period.label}
+          </p>
+          <p className="sp__total" data-testid="spending-total">{eur(data.totalMinor)}</p>
+          <p className="sp__range">{periodText} · {data.count} {data.count === 1 ? 'purchase' : 'purchases'}</p>
+        </div>
+      )}
+      {budgetPanel}
+      {data && <Results data={data} periodText={periodText} discovery={discovery} onDiscoveryChange={setDiscovery} />}
     </section>
   );
 }
 
-function Results({ data }: { data: SpendingSummary }) {
+function Results({ data, periodText, discovery, onDiscoveryChange }: {
+  data: SpendingSummary;
+  periodText: string;
+  discovery: Discovery;
+  onDiscoveryChange: (discovery: Discovery) => void;
+}) {
   const { period, category } = data;
-  const periodText = `${formatDay(period.from)} to ${formatDay(period.to)}`;
   const periodTotal = data.byCategory.reduce((sum, row) => sum + row.amountMinor, 0);
   const maxCategory = Math.max(1, ...data.byCategory.map((row) => row.amountMinor));
   const maxBucket = Math.max(1, ...data.overTime.buckets.map((b) => b.amountMinor));
+  const purchases = discoverTransactions(data.purchases, discovery);
 
   return (
     <>
-      <div className="sp__summary" aria-label="Spending total">
-        <p className="sp__total-label">
-          {category === 'all' ? 'Total spent' : `Total spent on ${category}`} · {period.label}
-        </p>
-        <p className="sp__total" data-testid="spending-total">{eur(data.totalMinor)}</p>
-        <p className="sp__range">{periodText} · {data.count} {data.count === 1 ? 'purchase' : 'purchases'}</p>
-      </div>
-
       {periodTotal === 0 ? (
         <div className="sp__empty" role="status">
           <h3>No purchases in this period</h3>
@@ -235,15 +247,25 @@ function Results({ data }: { data: SpendingSummary }) {
 
       <section className="sp__card" aria-labelledby="sp-list-title">
         <h3 id="sp-list-title">Purchases</h3>
+        <DiscoveryControls
+          label="Purchase discovery"
+          discovery={discovery}
+          onChange={onDiscoveryChange}
+          className="sp__filters sp__discovery"
+          fieldClassName="sp__field"
+          buttonClassName="sp__button"
+        />
         {data.count === 0 ? (
           <p className="sp__empty-inline" role="status">
             {periodTotal === 0
               ? 'No purchases to list for this period.'
               : `No ${category} purchases in this period. Choose All categories to see everything.`}
           </p>
+        ) : purchases.length === 0 ? (
+          <p className="sp__empty-inline" role="status">No purchases match your search.</p>
         ) : (
           <ul className="sp__list">
-            {data.purchases.map((purchase) => (
+            {purchases.map((purchase) => (
               <li key={purchase.id} className="sp__item">
                 <time dateTime={purchase.date.slice(0, 10)} className="sp__date">{formatDay(purchase.date)}</time>
                 <span className="sp__desc">
