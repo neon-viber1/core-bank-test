@@ -14,8 +14,10 @@ export default defineConfig({
   projects: [
     { name: 'portal', testMatch: 'portal.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'auth', testMatch: 'auth.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
+    { name: 'portal-auth', testMatch: 'portal-auth.spec.ts', use: { baseURL: 'http://127.0.0.1:4175' } },
     { name: 'authorization', testMatch: 'authorization.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'beneficiaries', testMatch: 'beneficiaries.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
+    { name: 'demo-controls', testMatch: 'demo-controls.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     { name: 'spending', testMatch: 'spending.spec.ts', use: { baseURL: 'http://127.0.0.1:4173' } },
     ...['savings-goals', 'subscriptions', 'card-controls', 'monthly-statement', 'portal-pages', 'journeys'].map((name) => (
       { name, testMatch: `${name}.spec.ts`, use: { baseURL: 'http://127.0.0.1:4173' } }

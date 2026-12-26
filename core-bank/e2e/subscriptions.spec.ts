@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { desktop, expectNoHorizontalScroll, navigation, openFromNavigation, phone, shot, signIn } from './pages-support.ts';
+import { desktop, expectNoHorizontalScroll, navigation, openFromNavigation, phone, shot, signInToPortal, startDemoSession } from './pages-support.ts';
 
 const total = (page: Page) => page.getByTestId('subscriptions-total');
 const rows = (page: Page) => page.getByRole('list', { name: 'Subscriptions' }).getByRole('listitem');
@@ -18,8 +18,9 @@ for (const [label, viewport] of [['desktop', desktop], ['phone', phone]] as cons
 
     test('lists detected subscriptions with the monthly total', async ({ page }, testInfo) => {
       await page.goto('/');
+      await signInToPortal(page);
       await openFromNavigation(page, 'Subscriptions');
-      await signIn(page);
+      await startDemoSession(page);
 
       await expect(total(page)).toHaveText('€53.38');
       await expect(rows(page)).toHaveCount(4);
@@ -47,16 +48,17 @@ for (const [label, viewport] of [['desktop', desktop], ['phone', phone]] as cons
 
     test('works by keyboard through a failure and retry', async ({ page }, testInfo) => {
       await page.goto('/');
+      await signInToPortal(page);
       await failNextLoad(page);
       await navigation(page).getByRole('link', { name: 'Subscriptions', exact: true }).focus();
       await page.keyboard.press('Enter');
-      await page.getByRole('button', { name: 'Sign in as Mara Venn (demo)' }).focus();
+      await page.getByRole('button', { name: 'Sign in as Mara Venn (demo)', exact: true }).focus();
       await page.keyboard.press('Enter');
 
       await expect(page.getByRole('heading', { name: 'We could not load your subscriptions' })).toBeVisible();
       const retry = page.getByRole('button', { name: 'Try again' });
       // Reach the retry button by tabbing on from the session bar, so its focus style applies.
-      await page.getByRole('button', { name: 'Sign out' }).focus();
+      await page.locator('.dp__session').getByRole('button', { name: 'Sign out', exact: true }).focus();
       await page.keyboard.press('Tab');
       await expect(retry).toBeFocused();
       await expect(retry).toHaveCSS('outline-style', 'solid');
@@ -71,8 +73,9 @@ for (const [label, viewport] of [['desktop', desktop], ['phone', phone]] as cons
 
     test('explains empty data', async ({ page }, testInfo) => {
       await page.goto('/');
+      await signInToPortal(page);
       await openFromNavigation(page, 'Subscriptions');
-      await signIn(page);
+      await startDemoSession(page);
       await expect(total(page)).toBeVisible();
       await page.getByLabel('Active scenario').selectOption('empty-data');
 

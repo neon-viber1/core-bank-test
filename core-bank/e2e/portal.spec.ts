@@ -1,13 +1,17 @@
 import { expect, test } from '@playwright/test';
+import { signInToPortal } from './pages-support.ts';
 
 test('desktop portal shell shows simulation notice and keyboard focus', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
+  await signInToPortal(page);
   await page.screenshot({ path: testInfo.outputPath('desktop.png'), fullPage: true });
 
   await expect(page.getByRole('status')).toContainText('Simulation');
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
-  await page.keyboard.press('Tab');
+  await expect(page.getByRole('heading', { name: 'Good morning, Ray', exact: true })).toBeFocused();
+  await page.getByRole('link', { name: 'Overview', exact: true }).focus();
+  await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('link', { name: 'Core Bank', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Overview' })).toBeFocused();
@@ -23,6 +27,7 @@ test('desktop portal shell shows simulation notice and keyboard focus', async ({
 test('mobile portal remains single-column and has no horizontal overflow', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await signInToPortal(page);
 
   await expect(page.getByRole('status')).toContainText('Simulation');
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
@@ -46,6 +51,7 @@ test('mobile portal remains single-column and has no horizontal overflow', async
 
 test('deep links and browser history stay in sync with the selected section', async ({ page }) => {
   await page.goto('/#accounts');
+  await signInToPortal(page);
   await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
 

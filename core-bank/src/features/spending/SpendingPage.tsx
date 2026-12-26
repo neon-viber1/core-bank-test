@@ -11,6 +11,11 @@ const demoOneTimeCode = '246810';
 let sharedAdapter: SpendingAdapter | undefined;
 let sharedSession: DemoSession | null = null;
 
+export function clearSpendingSession(): void {
+  if (sharedSession) getRepository().revokeSession(sharedSession);
+  sharedSession = null;
+}
+
 function getAdapter(): SpendingAdapter {
   sharedAdapter ??= createSpendingAdapter();
   return sharedAdapter;

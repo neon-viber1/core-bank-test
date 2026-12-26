@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { expectNoHorizontalScroll, openFromNavigation, phone, shot, signIn } from './pages-support.ts';
+import { expectNoHorizontalScroll, openFromNavigation, phone, shot, signInToPortal, startDemoSession } from './pages-support.ts';
 
 test('the four pages open and load data in the production build', async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setViewportSize(phone);
   await page.goto('/');
+  await signInToPortal(page);
   await openFromNavigation(page, 'Savings goals');
-  await signIn(page);
+  await startDemoSession(page);
   for (const label of ['Savings goals', 'Subscriptions', 'Card controls', 'Monthly statement']) {
     await openFromNavigation(page, label);
     await expect(page.getByText('Signed in as Ray Penber')).toBeVisible();

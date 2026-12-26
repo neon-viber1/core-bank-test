@@ -7,8 +7,7 @@ function isUnsafe(value: string): boolean {
   return hasControl || value.includes("\\") || /^[a-z][a-z0-9+.-]*:/i.test(value);
 }
 
-function isLoginRoute(value: string): boolean {
-  const pathname = value.split(/[?#]/, 1)[0] ?? "";
+function isLoginRoute(pathname: string): boolean {
   return pathname === LOGIN_ROUTE || pathname === `${LOGIN_ROUTE}/`;
 }
 
@@ -23,7 +22,10 @@ export function sanitizeReturnTo(value: string | null | undefined): string {
   }
   for (const candidate of candidates) {
     if (!candidate.startsWith("/") || candidate.startsWith("//")) return FALLBACK;
-    if (isUnsafe(candidate) || isLoginRoute(candidate)) return FALLBACK;
+    if (isUnsafe(candidate)) return FALLBACK;
+    // Match the browser's path after it resolves dot segments.
+    const { pathname } = new URL(candidate, "https://portal.test");
+    if (pathname.startsWith("//") || isLoginRoute(pathname)) return FALLBACK;
   }
   return value;
 }

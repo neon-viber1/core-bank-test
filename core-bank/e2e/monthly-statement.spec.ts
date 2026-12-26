@@ -1,12 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { desktop, expectNoHorizontalScroll, openFromNavigation, phone, shot, signIn } from './pages-support.ts';
+import { desktop, expectNoHorizontalScroll, openFromNavigation, phone, shot, signInToPortal, startDemoSession } from './pages-support.ts';
 
 async function open(page: Page, viewport: { width: number; height: number }, name: 'Ray Penber' | 'Mara Venn' = 'Ray Penber') {
   await page.setViewportSize(viewport);
   await page.goto('/');
+  await signInToPortal(page);
   await openFromNavigation(page, 'Monthly statement');
-  await signIn(page, name);
+  await startDemoSession(page, name);
   await expect(page.getByRole('heading', { name: 'Your monthly statement' })).toBeVisible();
   await expect(page.getByTestId('closing-balance')).toBeVisible();
 }

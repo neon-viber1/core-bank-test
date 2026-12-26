@@ -22,6 +22,7 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
   const returnTo = sanitizeReturnTo(options.returnTo);
   let challenge: LoginChallenge | undefined;
   let wrongAttempts = 0;
+  let resent = false;
   let busy = false;
   let done = false;
 
@@ -71,11 +72,13 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
     if (!challenge) return;
     const remaining = Math.max(0, Math.ceil((challenge.resendAvailableAt - now()) / 1000));
     resendBtn.disabled = remaining > 0 || busy || done;
-    cooldownBox.textContent = remaining > 0 ? `You can request a new code in ${remaining} seconds.` : "You can request a new code now.";
+    const availability = remaining > 0 ? `You can request a new code in ${remaining} seconds.` : "You can request a new code now.";
+    cooldownBox.textContent = resent ? `A new code was sent. ${availability}` : availability;
   };
 
-  const showChallenge = (next: LoginChallenge) => {
+  const showChallenge = (next: LoginChallenge, isResend = false) => {
     challenge = next;
+    resent = isResend;
     wrongAttempts = 0;
     codeForm.hidden = false;
     $<HTMLElement>("#auth-hint").textContent = `Simulation only: your demo code is ${next.demoCodeHint}.`;
@@ -149,8 +152,7 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
     setBusy(true);
     try {
       await Promise.resolve();
-      showChallenge(adapter.resendCode(challenge.identityId, challenge.challengeId));
-      cooldownBox.textContent = `A new code was sent. ${cooldownBox.textContent}`;
+      showChallenge(adapter.resendCode(challenge.identityId, challenge.challengeId), true);
     } catch (error) {
       if (!(error instanceof AuthError)) throw error;
       showError(messageFor(error));

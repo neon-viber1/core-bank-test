@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { desktop, expectNoHorizontalScroll, openFromNavigation, phone, shot, signIn } from './pages-support.ts';
+import { desktop, expectNoHorizontalScroll, openFromNavigation, phone, shot, signInToPortal, startDemoSession } from './pages-support.ts';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 const card = (page: Page, name: string) => page.getByRole('listitem').filter({ has: heading(page, name) });
@@ -8,8 +8,9 @@ const fact = (page: Page, goal: string, term: string) =>
 
 async function openGoals(page: Page, customer: 'Ray Penber' | 'Mara Venn' = 'Ray Penber') {
   await page.goto('/');
+  await signInToPortal(page);
   await openFromNavigation(page, 'Savings goals');
-  await signIn(page, customer);
+  await startDemoSession(page, customer);
   await expect(heading(page, 'Your goals')).toBeVisible();
 }
 
@@ -64,7 +65,8 @@ for (const [device, size] of [['desktop', desktop], ['phone', phone]] as const) 
       await expect(fact(page, goal, 'Saved')).toHaveText('€250.50');
 
       await page.reload();
-      await signIn(page, 'Mara Venn');
+      await signInToPortal(page);
+      await startDemoSession(page, 'Mara Venn');
       await expect(fact(page, goal, 'Saved')).toHaveText('€250.50');
       await expectNoHorizontalScroll(page);
       await page.screenshot({ path: shot(testInfo, `savings-${device}-journey.png`), fullPage: true });

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { desktop, expectNoHorizontalScroll, navigation, openFromNavigation, phone, shot, signIn } from './pages-support.ts';
+import { desktop, expectNoHorizontalScroll, navigation, openFromNavigation, phone, portalSignInHeading, portalSignOutButton, shot, signInAgain, signInToPortal, startDemoSession } from './pages-support.ts';
 
 // End-to-end journeys across the four demo pages, one test per journey.
 
@@ -25,8 +25,9 @@ const failNext = (page: Page, mock: string, getter: string, count: number) =>
 
 async function start(page: Page, label: (typeof pages)[number]) {
   await page.goto('/');
+  await signInToPortal(page);
   await openFromNavigation(page, label);
-  await signIn(page);
+  await startDemoSession(page);
   await expect(page.getByText('Signed in as Ray Penber')).toBeVisible();
 }
 
@@ -68,8 +69,9 @@ async function downloadMatchesScreen(page: Page, accountId: string) {
 test('One sign-in covers all four pages from the navigation', async ({ page }, testInfo) => {
   await page.setViewportSize(desktop);
   await page.goto('/');
+  await signInToPortal(page);
   await openFromNavigation(page, 'Savings goals');
-  await signIn(page);
+  await startDemoSession(page);
   await expect(heading(page, 'Summer holiday')).toBeVisible();
   await expect(page.getByText('Simulation', { exact: true })).toBeVisible();
 
@@ -93,10 +95,11 @@ test.describe('production build', () => {
   test('The four pages work in the built app', async ({ page }, testInfo) => {
     await page.setViewportSize(phone);
     await page.goto('/');
+    await signInToPortal(page);
     await expect(navigation(page)).toBeVisible();
     await expect(page.getByText('Demo controls')).toHaveCount(0);
     await openFromNavigation(page, 'Savings goals');
-    await signIn(page);
+    await startDemoSession(page);
     const data = {
       'Savings goals': heading(page, 'Summer holiday'),
       Subscriptions: page.getByTestId('subscriptions-total'),
@@ -116,6 +119,9 @@ test.describe('production build', () => {
 test('Navigation is usable by keyboard on a phone', async ({ page }, testInfo) => {
   await page.setViewportSize(phone);
   await page.goto('/');
+  await signInToPortal(page);
+  await expect(page.getByRole('heading', { name: 'Good morning, Ray', exact: true })).toBeFocused();
+  await page.getByRole('link', { name: 'Core Bank', exact: true }).focus();
   for (const label of pages) {
     const link = navigation(page).getByRole('link', { name: label, exact: true });
     for (let presses = 0; presses < 20 && !(await link.evaluate((node) => node === document.activeElement)); presses += 1) {
@@ -134,14 +140,22 @@ test('Navigation is usable by keyboard on a phone', async ({ page }, testInfo) =
 test('Signed-out customers see nothing and each customer sees only their own data', async ({ page }, testInfo) => {
   await page.setViewportSize(desktop);
   await start(page, 'Card controls');
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByTestId('card-status')).toBeVisible();
+  await portalSignOutButton(page).click();
+  await expect(portalSignInHeading(page)).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: 'You have signed out.' })).toBeVisible();
+  await expect(page.getByTestId('card-status')).toHaveCount(0);
+
   for (const label of pages) {
-    await openFromNavigation(page, label);
-    await expect(heading(page, 'Start a demo session')).toBeVisible();
-    await expect(page.getByText('Signed out', { exact: true })).toBeVisible();
+    const target = `/#${label.toLowerCase().replaceAll(' ', '-')}`;
+    await page.goto(target);
+    await expect(portalSignInHeading(page)).toBeVisible();
+    await expect(page).toHaveURL(`/sign-in?returnTo=${encodeURIComponent(target)}`);
+    await expect(navigation(page)).toHaveCount(0);
     await expect(page.getByText(/••••|€\d/)).toHaveCount(0);
   }
-  await signIn(page, 'Mara Venn');
+  await signInToPortal(page);
+  await startDemoSession(page, 'Mara Venn');
   await openFromNavigation(page, 'Spending');
   await expect(page.getByTestId('spending-total')).toBeVisible();
   await expect(page.getByText('Mara Venn', { exact: true })).toBeVisible();
@@ -176,7 +190,8 @@ test('Create a savings goal and record an amount', async ({ page }, testInfo) =>
   await openFromNavigation(page, 'Savings goals');
   await expectFacts();
   await page.reload();
-  await signIn(page);
+  await signInToPortal(page);
+  await startDemoSession(page);
   await expectFacts();
   await capture(page, testInfo, '05-savings-goal.png');
 });
@@ -228,7 +243,8 @@ test('Change card controls', async ({ page }, testInfo) => {
   await openFromNavigation(page, 'Card controls');
   await expectSettings();
   await page.reload();
-  await signIn(page);
+  await signInToPortal(page);
+  await startDemoSession(page);
   await expectSettings();
   await capture(page, testInfo, '07-card-controls.png');
 });
@@ -258,13 +274,15 @@ test('Demo reset restores goals and card settings', async ({ page }, testInfo) =
   await createGoal(page, 'Reset check');
 
   await page.reload();
-  await signIn(page);
+  await signInToPortal(page);
+  await startDemoSession(page);
   await expect(heading(page, 'Reset check')).toBeVisible();
   await openFromNavigation(page, 'Card controls');
   await expect(page.getByTestId('card-status')).toHaveText('Frozen');
 
   await page.getByRole('button', { name: 'Reset demo' }).click();
-  await signIn(page);
+  await signInAgain(page);
+  await startDemoSession(page);
   await expect(page.getByTestId('card-status')).toHaveText('Active (not frozen)');
   await openFromNavigation(page, 'Savings goals');
   await expect(heading(page, 'Summer holiday')).toBeVisible();

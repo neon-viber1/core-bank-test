@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { desktop, expectNoHorizontalScroll, openFromNavigation, phone, shot, signIn } from './pages-support';
+import { desktop, expectNoHorizontalScroll, openFromNavigation, phone, shot, signInToPortal, startDemoSession } from './pages-support';
 
 async function open(page: Page) {
   await page.goto('/');
+  await signInToPortal(page);
   await openFromNavigation(page, 'Card controls');
-  await signIn(page);
+  await startDemoSession(page);
   await expect(page.getByRole('heading', { name: 'Your card' })).toBeVisible();
 }
 
@@ -49,7 +50,8 @@ for (const [device, viewport] of [['desktop', desktop], ['phone', phone]] as con
       await expect(page.getByTestId('card-limit')).toHaveText('€450.50 per month');
 
       await page.reload();
-      await signIn(page);
+      await signInToPortal(page);
+      await startDemoSession(page);
       await expect(page.getByTestId('card-status')).toHaveText('Frozen');
       await expect(page.getByTestId('card-online')).toHaveText('Off');
       await expect(page.getByTestId('card-limit')).toHaveText('€450.50 per month');

@@ -686,3 +686,6 @@ h2 {
     transition-duration: 0.01ms !important;
   }
 }
+
+.portal-sign-out { min-height: 44px; padding: 8px 12px; border: 1px solid #8a99ab; border-radius: 6px; background: white; color: #12263f; font: inherit; cursor: pointer; }
+.portal-sign-out:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
