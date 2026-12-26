@@ -52,7 +52,7 @@ const figure = (id: string) => toMinor(screen.getByTestId(id).textContent!);
 afterEach(() => vi.restoreAllMocks());
 
 describe('MonthlyStatementView', () => {
-  it('shows the current month and downloads a CSV that matches the screen', async () => {
+  it('downloads the full current statement even when search and sorting change the table', async () => {
     const files = captureDownloads();
     const { session, adapter, user } = setup(ray, (repository) => {
       move(repository, -4_250, 'Move to savings');
@@ -68,16 +68,21 @@ describe('MonthlyStatementView', () => {
     expect(screen.getByTestId('closing-balance')).toHaveTextContent('€2,467.55');
     expect(screen.getByText(/as of today, 15 Jan 2026/)).toBeVisible();
 
+    const screenRows = within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => {
+      const [date, description, amount] = within(row).getAllByRole('cell');
+      return [date!.querySelector('time')!.dateTime, description!.textContent, toMinor(amount!.textContent!)];
+    });
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'Amount');
+    await user.type(screen.getByRole('searchbox', { name: 'Search descriptions' }), 'unmatched');
+    expect(screen.getByText('No transactions match your search.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: 'Download CSV' }));
     expect(await screen.findByText('Statement for January 2026 downloaded.', { selector: '[role="status"]' })).toBeInTheDocument();
     expect(files).toHaveLength(1);
     expect(files[0]!.name).toBe('statement-acct-checking-01-2026-01.csv');
 
     const lines = (await readText(files[0]!.blob)).trim().split('\r\n').map((line) => line.slice(1, -1).split('","'));
-    const screenRows = within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => {
-      const [date, description, amount] = within(row).getAllByRole('cell');
-      return [date!.querySelector('time')!.dateTime, description!.textContent, toMinor(amount!.textContent!)];
-    });
     expect(lines.slice(3, -4).map(([date, description, amount]) => [date, description, toMinor(amount!)])).toEqual(screenRows);
     expect(Object.fromEntries(lines.slice(-4).map(([label, amount]) => [label, toMinor(amount!)]))).toEqual({
       Credits: figure('money-in'),
@@ -85,6 +90,60 @@ describe('MonthlyStatementView', () => {
       Net: figure('money-in') - figure('money-out'),
       'Closing balance': figure('closing-balance'),
     });
+  });
+
+  it('combines case-insensitive description search with the account and month selection', async () => {
+    const { session, adapter, user } = setup(ray, (repository) => move(repository, -4_250, 'Move to savings'));
+    render(<MonthlyStatementView session={session} adapter={adapter} />);
+
+    await user.type(await screen.findByRole('searchbox', { name: 'Search descriptions' }), ' TO SAVINGS ');
+    expect(screen.queryByText('Opening balance')).not.toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Move to savings' }).closest('tr')).toHaveTextContent('− €42.50');
+
+    await user.selectOptions(screen.getByLabelText('Account'), 'acct-savings-01');
+    expect(await screen.findByRole('heading', { name: 'January 2026 · Savings •••• 0084' })).toBeVisible();
+    expect(screen.getByRole('cell', { name: 'Move to savings' }).closest('tr')).toHaveTextContent('+ €42.50');
+    await user.selectOptions(screen.getByLabelText('Month'), '2025-12');
+    expect(await screen.findByText('No transactions in December 2025.')).toBeVisible();
+    expect(screen.queryByText('Move to savings')).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Month'), '2026-01');
+    expect(await screen.findByText('Move to savings')).toBeVisible();
+    expect(screen.queryByText('Opening balance')).not.toBeInTheDocument();
+    const sort = screen.getByLabelText('Sort by');
+    await user.selectOptions(sort, 'Amount');
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByRole('searchbox', { name: 'Search descriptions' })).toHaveFocus();
+    expect(sort).toHaveValue('amount');
+    expect(screen.getByText('Opening balance')).toBeVisible();
+    expect(screen.getByLabelText('Account')).toHaveValue('acct-savings-01');
+    expect(screen.getByLabelText('Month')).toHaveValue('2026-01');
+  });
+
+  it.each([
+    ['Date', ['Opening balance', 'Zulu payment', 'alpha refund']],
+    ['Description', ['alpha refund', 'Opening balance', 'Zulu payment']],
+    ['Amount', ['Zulu payment', 'alpha refund', 'Opening balance']],
+  ] as const)('sorts statement transactions by %s in both directions', async (field, ascending) => {
+    const { session, adapter, user } = setup(ray, (repository) => {
+      repository.advanceTime(86_400_000);
+      move(repository, -4_250, 'Zulu payment');
+      repository.advanceTime(86_400_000);
+      move(repository, 1_005, 'alpha refund');
+    });
+    render(<MonthlyStatementView session={session} adapter={adapter} />);
+
+    const sort = await screen.findByLabelText('Sort by');
+    const table = screen.getByRole('table');
+    const descriptions = () => within(table).getAllByRole('row').slice(1).map((row) =>
+      within(row).getAllByRole('cell')[1]!.textContent);
+
+    await user.selectOptions(sort, field);
+    expect(descriptions()).toEqual(ascending);
+    await user.selectOptions(screen.getByLabelText('Sort direction'), 'Descending');
+    expect(descriptions()).toEqual([...ascending].reverse());
+    await user.selectOptions(sort, 'Default order');
+    expect(descriptions()).toEqual(['Opening balance', 'Zulu payment', 'alpha refund']);
   });
 
   it('switches account', async () => {

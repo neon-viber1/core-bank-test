@@ -67,6 +67,70 @@ describe('SpendingView', () => {
     expect(screen.getByText(/1 Dec 2025 to 31 Dec 2025/)).toBeVisible();
   });
 
+  it('combines description search with period and category while keeping the spending figures', async () => {
+    const user = userEvent.setup();
+    const { adapter, session, now } = setup([
+      cafe({ description: 'January Cafe' }),
+      cafe({ id: 'c2', date: '2025-12-10', description: 'December Cafe' }),
+      cafe({ id: 'c3', date: '2025-12-11', description: 'Cafe Grocery' }),
+      cafe({ id: 'c4', date: '2025-12-12', description: 'December Bistro' }),
+    ]);
+    render(<SpendingView session={session} adapter={adapter} now={now} />);
+
+    await user.type(await screen.findByRole('searchbox', { name: 'Search descriptions' }), ' CaFe ');
+    await user.selectOptions(screen.getByLabelText('Period'), 'Last month');
+    expect(await screen.findByText('Cafe Grocery')).toBeVisible();
+    await user.selectOptions(screen.getByLabelText('Category'), 'Dining');
+    expect(await screen.findByText(/Total spent on Dining/)).toBeVisible();
+    const search = screen.getByRole('searchbox', { name: 'Search descriptions' });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByRole('listitem')).toHaveTextContent('December Cafe');
+    const figures = () => ['spending-total', 'category-chart', 'time-chart'].map((id) => screen.getByTestId(id).textContent);
+    const selectedFigures = figures();
+    expect(selectedFigures[0]).toBe('€15.60');
+
+    await user.clear(search);
+    await user.type(search, 'Dining');
+    expect(screen.getByText('No purchases match your search.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(figures()).toEqual(selectedFigures);
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(search).toHaveValue('');
+    expect(search).toHaveFocus();
+    expect(screen.getByLabelText('Category')).toHaveValue('Dining');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(figures()).toEqual(selectedFigures);
+  });
+
+  it.each([
+    ['Date', ['Zulu Cafe', 'alpha Cafe', 'Bravo Cafe']],
+    ['Description', ['alpha Cafe', 'Bravo Cafe', 'Zulu Cafe']],
+    ['Amount', ['Bravo Cafe', 'Zulu Cafe', 'alpha Cafe']],
+  ] as const)('sorts purchases by %s in both directions', async (field, ascending) => {
+    const user = userEvent.setup();
+    const { adapter, session, now } = setup([
+      cafe({ date: '2026-01-10', description: 'Zulu Cafe' }),
+      cafe({ id: 'c2', date: '2026-01-11', description: 'alpha Cafe', amount: { minor: -1_000, currency: 'EUR' } }),
+      cafe({ id: 'c3', date: '2026-01-12', description: 'Bravo Cafe', amount: { minor: -98, currency: 'EUR' } }),
+    ]);
+    render(<SpendingView session={session} adapter={adapter} now={now} />);
+    const sort = await screen.findByLabelText('Sort by');
+    const list = screen.getByRole('list');
+    const expectOrder = (order: readonly string[]) => {
+      within(list).getAllByRole('listitem').forEach((item, index) => {
+        expect(item).toHaveTextContent(order[index]!);
+      });
+    };
+
+    await user.selectOptions(sort, field);
+    expectOrder(ascending);
+    await user.selectOptions(screen.getByLabelText('Sort direction'), 'Descending');
+    expectOrder([...ascending].reverse());
+    await user.selectOptions(sort, 'Default order');
+    expectOrder(['Bravo Cafe', 'alpha Cafe', 'Zulu Cafe']);
+  });
+
   it('shows a validation message and no totals for an invalid custom range', async () => {
     const user = userEvent.setup();
     const { adapter, session, now } = setup();

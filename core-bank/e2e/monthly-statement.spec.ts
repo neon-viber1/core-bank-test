@@ -66,18 +66,22 @@ for (const [device, viewport] of [['desktop', desktop], ['phone', phone]] as con
       await open(page, viewport);
       const month = page.getByLabel('Month', { exact: true });
       const button = page.getByRole('button', { name: 'Download CSV' });
+      const account = page.getByLabel('Account', { exact: true });
+      const search = page.getByRole('searchbox', { name: 'Search descriptions' });
+      const sort = page.getByLabel('Sort by');
       await month.focus();
-      await page.keyboard.press('Tab');
-      await expect(page.getByLabel('Account', { exact: true })).toBeFocused();
-      await page.keyboard.press('Tab');
-      await expect(button).toBeFocused();
+      for (const control of [account, search, sort, button]) {
+        await page.keyboard.press('Tab');
+        await expect(control).toBeFocused();
+      }
       expect(await button.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
       await downloadAndCompare(page, () => page.keyboard.press('Enter'));
       await expect(button).toBeFocused();
 
-      await page.keyboard.press('Shift+Tab');
-      await page.keyboard.press('Shift+Tab');
-      await expect(month).toBeFocused();
+      for (const control of [sort, search, account, month]) {
+        await page.keyboard.press('Shift+Tab');
+        await expect(control).toBeFocused();
+      }
       await page.keyboard.press('ArrowDown');
       await expect(month).toHaveValue('2025-12');
       await expect(page.getByText('No transactions in December 2025.')).toBeVisible();
