@@ -25,6 +25,10 @@ let session: DemoSession | null = null;
 let renderVersion = 0;
 
 function renderSignedOut(): void {
+  if (document.documentElement.dataset.portalRole !== 'customer') {
+    customerView.replaceChildren();
+    return;
+  }
   customerView.innerHTML = `
     <div class="eyebrow">DEMO BANKING</div>
     <h1>Welcome to Core Bank</h1>
@@ -114,6 +118,15 @@ async function renderCustomerData(): Promise<void> {
 
 simulation.subscribe(() => {
   void renderCustomerData();
+});
+
+window.addEventListener('portal-auth-change', () => {
+  if (document.documentElement.dataset.portalRole !== 'customer') {
+    if (session) simulation.signOut(session);
+    session = null;
+    renderVersion += 1;
+  }
+  renderSignedOut();
 });
 
 renderSignedOut();

@@ -36,6 +36,8 @@ describe("sanitizeReturnTo", () => {
     ["javascript:alert(1)", "/"],
     ["/sign-in", "/"],
     ["/sign-in?returnTo=/x", "/"],
+    ["/accounts/../sign-in/", "/"],
+    ["/.%2f/example.test", "/"],
     ["/a\nb", "/"],
     ["/%E0%A4%A", "/"],
     ["", "/"],

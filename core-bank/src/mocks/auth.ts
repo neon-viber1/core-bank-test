@@ -2,6 +2,8 @@ export type DemoRole = "customer" | "operations";
 
 export interface DemoIdentity {
   readonly id: string;
+  readonly name: string;
+  readonly description: string;
   readonly displayName: string;
   readonly role: DemoRole;
 }
@@ -66,22 +68,14 @@ const RESEND_COOLDOWN_MS = 30 * 1000;
 const MAX_WRONG_ATTEMPTS = 3;
 const SESSION_LIFETIME_MS = 30 * 60 * 1000;
 
+function demoIdentity(id: string, name: string, description: string, role: DemoRole): DemoIdentity {
+  return Object.freeze({ id, name, description, displayName: `${name} (${description})`, role });
+}
+
 export const DEMO_IDENTITIES: readonly DemoIdentity[] = Object.freeze([
-  Object.freeze({
-    id: "demo-customer-ray-penber",
-    displayName: "Ray Penber (DEMO USER — synthetic identity)",
-    role: "customer" as const,
-  }),
-  Object.freeze({
-    id: "demo-customer-morgan-vale",
-    displayName: "Morgan Vale (DEMO USER — synthetic identity)",
-    role: "customer" as const,
-  }),
-  Object.freeze({
-    id: "demo-operations",
-    displayName: "Demo Operations (SYNTHETIC STAFF IDENTITY)",
-    role: "operations" as const,
-  }),
+  demoIdentity("demo-customer-ray-penber", "Ray Penber", "DEMO USER — synthetic identity", "customer"),
+  demoIdentity("demo-customer-morgan-vale", "Morgan Vale", "DEMO USER — synthetic identity", "customer"),
+  demoIdentity("demo-operations", "Demo Operations", "SYNTHETIC STAFF IDENTITY", "operations"),
 ]);
 
 let globalChallengeSequence = 0;

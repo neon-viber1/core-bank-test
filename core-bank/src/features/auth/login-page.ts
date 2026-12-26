@@ -22,6 +22,7 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
   const returnTo = sanitizeReturnTo(options.returnTo);
   let challenge: LoginChallenge | undefined;
   let wrongAttempts = 0;
+  let resent = false;
   let busy = false;
   let done = false;
 
@@ -34,9 +35,10 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
       <div id="auth-notice" role="status"></div>
       <form id="auth-identity-form" novalidate>
         <label for="auth-identity">Demo account</label>
-        <select id="auth-identity" name="identity">
-          ${identities.map((i) => `<option value="${escapeHtml(i.id)}">${escapeHtml(i.displayName)}</option>`).join("")}
+        <select id="auth-identity" name="identity" aria-describedby="auth-identity-description">
+          ${identities.map((i) => `<option value="${escapeHtml(i.id)}">${escapeHtml(i.name)}</option>`).join("")}
         </select>
+        <p id="auth-identity-description" class="auth-identity-description"></p>
         <button type="submit" class="auth-primary" id="auth-send">Send demo code</button>
       </form>
       <form id="auth-code-form" hidden novalidate>
@@ -54,6 +56,7 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
   const identityForm = $<HTMLFormElement>("#auth-identity-form");
   const codeForm = $<HTMLFormElement>("#auth-code-form");
   const select = $<HTMLSelectElement>("#auth-identity");
+  const identityDescription = $<HTMLElement>("#auth-identity-description");
   const codeInput = $<HTMLInputElement>("#auth-code");
   const errorBox = $<HTMLElement>("#auth-error");
   const submitBtn = $<HTMLButtonElement>("#auth-submit");
@@ -61,6 +64,11 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
   const resendBtn = $<HTMLButtonElement>("#auth-resend");
   const cooldownBox = $<HTMLElement>("#auth-cooldown");
   $<HTMLElement>("#auth-notice").textContent = options.notice ?? "";
+
+  const updateIdentityDescription = () => {
+    identityDescription.textContent = identities.find(({ id }) => id === select.value)?.description ?? "";
+  };
+  updateIdentityDescription();
 
   const showError = (message: string) => {
     errorBox.textContent = message;
@@ -71,11 +79,13 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
     if (!challenge) return;
     const remaining = Math.max(0, Math.ceil((challenge.resendAvailableAt - now()) / 1000));
     resendBtn.disabled = remaining > 0 || busy || done;
-    cooldownBox.textContent = remaining > 0 ? `You can request a new code in ${remaining} seconds.` : "You can request a new code now.";
+    const availability = remaining > 0 ? `You can request a new code in ${remaining} seconds.` : "You can request a new code now.";
+    cooldownBox.textContent = resent ? `A new code was sent. ${availability}` : availability;
   };
 
-  const showChallenge = (next: LoginChallenge) => {
+  const showChallenge = (next: LoginChallenge, isResend = false) => {
     challenge = next;
+    resent = isResend;
     wrongAttempts = 0;
     codeForm.hidden = false;
     $<HTMLElement>("#auth-hint").textContent = `Simulation only: your demo code is ${next.demoCodeHint}.`;
@@ -149,8 +159,7 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
     setBusy(true);
     try {
       await Promise.resolve();
-      showChallenge(adapter.resendCode(challenge.identityId, challenge.challengeId));
-      cooldownBox.textContent = `A new code was sent. ${cooldownBox.textContent}`;
+      showChallenge(adapter.resendCode(challenge.identityId, challenge.challengeId), true);
     } catch (error) {
       if (!(error instanceof AuthError)) throw error;
       showError(messageFor(error));
@@ -160,6 +169,7 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
   };
 
   identityForm.addEventListener("submit", onSend);
+  select.addEventListener("change", updateIdentityDescription);
   codeForm.addEventListener("submit", onVerify);
   resendBtn.addEventListener("click", onResend);
   const timer = setInterval(refreshCooldown, 1000);
@@ -168,6 +178,7 @@ export function mountLoginPage(container: HTMLElement, options: LoginPageOptions
   return () => {
     clearInterval(timer);
     identityForm.removeEventListener("submit", onSend);
+    select.removeEventListener("change", updateIdentityDescription);
     codeForm.removeEventListener("submit", onVerify);
     resendBtn.removeEventListener("click", onResend);
     container.replaceChildren();

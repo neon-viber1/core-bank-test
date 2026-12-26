@@ -13,5 +13,6 @@
 .auth-card button:disabled { opacity: 0.55; cursor: not-allowed; }
 .auth-card :focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
 .auth-hint { margin: 0; padding: 8px; background: #eef4fb; border-radius: 6px; }
+.auth-identity-description { margin: 0; font-size: 0.875rem; }
 #auth-error:not(:empty) { color: #8b1a1a; font-weight: 600; }
 #auth-cooldown, #auth-notice { margin: 0; min-height: 1.2em; }

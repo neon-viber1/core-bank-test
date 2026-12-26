@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { signInToPortal } from './pages-support.ts';
 
 const screenshotDir = process.env.TEST_CASE_SCREENSHOT_DIR;
 const shot = (testInfo: TestInfo, name: string) =>
@@ -6,6 +7,7 @@ const shot = (testInfo: TestInfo, name: string) =>
 
 async function openSpending(page: Page) {
   await page.goto('/');
+  await signInToPortal(page);
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Spending' }).click();
   await expect(page.getByRole('heading', { name: 'Your spending' })).toBeVisible();
   await expect(page.getByTestId('spending-total')).toBeVisible();
@@ -78,6 +80,7 @@ test('validates the custom range and explains empty results', async ({ page }, t
 test('is operable by keyboard with visible focus', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto('/#spending');
+  await signInToPortal(page);
   await expect(page.getByTestId('spending-total')).toBeVisible();
 
   const period = page.getByLabel('Period', { exact: true });

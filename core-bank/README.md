@@ -7,7 +7,7 @@ Not every journey is wired into the app shell yet. Each step below is labeled **
 ## Setup and reset
 
 - **Prerequisites:** Node.js `^22.22.2`, `^24.15.0` or `>=26.0.0`, and pnpm 9.14.2 or newer.
-- **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev` (Vite prints the local URL). The shell shows a top-menu navbar, the **Simulation** banner, the Spending page, the [four demo pages](#demo-pages) and placeholders for the other sections, with a link to the beneficiary page. The full sign-in journey, accounts and transfers are not mounted in it; they are standalone pages or components (see below).
+- **Run the portal shell** from `core-bank/`: `pnpm install --frozen-lockfile`, then `pnpm dev` (Vite prints the local URL). The shell shows a top-menu navbar, the **Simulation** banner, the Spending page, the [four demo pages](#demo-pages) and placeholders for the other sections, with a link to the beneficiary page. The code-based sign-in journey is mounted in the shell; accounts and transfers remain standalone pages or components (see below).
 - **Checks:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest, including the transfer tests), `pnpm exec playwright install chromium` then `pnpm test:e2e` (shell, sign-in and beneficiary checks in Chromium at desktop and mobile sizes), and `pnpm build`. Playwright output goes to `test-results/`; set `PLAYWRIGHT_OUTPUT_DIR` to change it and `SCREENSHOT_DIR` for the beneficiary screenshots.
 - **Documentation check** from the repository root: `node core-bank/tests/check-docs.mjs`.
 - **Mock repository and payment tests** (Vitest) from `core-bank/`: `pnpm exec vitest run src/mocks/repository src/mocks/payments` (the payment tests include `limits.test.ts` for transfer limits). **Transfer tests** run with Vitest (`pnpm test:transfers`); the browser-based `transfer-page.test.ts` needs Chromium and is excluded from `pnpm test`, so run it with `pnpm test:transfer-page`. The Vitest configuration excludes the Playwright specs in `e2e` and `tests/e2e`.
@@ -21,7 +21,7 @@ The repository also exports shared `post()`, `reserve()`, `release()`, `getReser
 
 ## Demo pages
 
-The top navigation has **Savings goals** (`#savings-goals`), **Subscriptions** (`#subscriptions`), **Card controls** (`#card-controls`) and **Monthly statement** (`#monthly-statement`). Run `pnpm dev`, open one of them and choose **Sign in as Ray Penber (demo)** or **Sign in as Mara Venn (demo)**. One session covers all four pages (and Spending then shows the same customer). It is kept in memory, so a tab reload signs you out. Signed-out, expired, reset and operations sessions are denied, and each customer sees and changes only their own data. Money is EUR in safe-integer minor units, and dates follow the UTC simulation clock (15 January 2026).
+The top navigation has **Savings goals** (`#savings-goals`), **Subscriptions** (`#subscriptions`), **Card controls** (`#card-controls`) and **Monthly statement** (`#monthly-statement`). Run `pnpm dev`, complete portal sign-in, open one of them and choose **Sign in as Ray Penber (demo)** or **Sign in as Mara Venn (demo)**. One session covers all four pages (and Spending then shows the same customer). It is kept in memory, so a tab reload signs you out. Signed-out, expired, reset and operations sessions are denied, and each customer sees and changes only their own data. Money is EUR in safe-integer minor units, and dates follow the UTC simulation clock (15 January 2026).
 
 - **Savings goals:** create a goal (name, target amount, a date after today) and record amounts saved towards it. Recording moves no money. Ray has two example goals; Mara has none. Goals cannot be edited or deleted.
 - **Subscriptions:** detected from the customer's outgoing payments: the same payee and amount in at least three consecutive months, about a month apart (within 5 days). A series more than 7 days overdue is treated as ended. The next date is one month after the latest payment (or that month's last day). Sources are the spending purchases, the ledger, and extra synthetic recurring payments in `src/mocks/subscriptions/data.ts`; those extras do not appear on the Spending page.
@@ -32,7 +32,7 @@ Goals and card settings are kept in `sessionStorage` (they survive a reload) and
 
 ## Spending view
 
-The **Spending** link in the portal's top navigation (`#spending`) opens a customer-only view of simulated purchases across all of the signed-in customer's accounts. It uses the [demo pages](#demo-pages) session if there is one; otherwise it signs in the synthetic demo customer Ray Penber (code `246810`); if that session is revoked or expires (for example after **Reset demo**) it offers a sign-in button.
+After portal sign-in, the **Spending** link in the top navigation (`#spending`) opens a customer-only view of simulated purchases across all of the signed-in customer's accounts. It uses the [demo pages](#demo-pages) session if there is one; otherwise it signs in the synthetic demo customer Ray Penber (code `246810`); if that session is revoked or expires (for example after **Reset demo**) it offers a sign-in button.
 
 - **What counts:** outgoing EUR purchases with status posted or pending (pending ones are labelled). Incoming money, transfers between the customer's own accounts, beneficiary transfers, and failed, cancelled, reversed or scheduled items are excluded, as are non-EUR or non-safe-integer amounts. Money is EUR in safe-integer minor units.
 - **Categories:** Groceries, Dining, Transport, Shopping, Bills & utilities, Entertainment, Health and Other.
@@ -161,9 +161,9 @@ pnpm vitest run src/features/transfers/submit-transfer.test.ts src/mocks/reposit
 
 ## Demo walkthrough
 
-Use synthetic data only. The portal shell does not yet expose these steps; the e2e harness (`pnpm --dir tests/e2e start`) does.
+Use synthetic data only. The portal exposes the simulated sign-in flow. The e2e harness (`pnpm --dir tests/e2e start`) provides the complete walkthrough below.
 
-1. Sign in with the displayed demo account and one-time code. **Available in the e2e harness:** `demo.customer@corebank.test` / `246810`. Standalone sign-in page and `src/mocks/auth.ts` tests also cover the code rules; not mounted in the portal shell.
+1. Sign in with the displayed demo account and one-time code. **Available in the e2e harness:** `demo.customer@corebank.test` / `246810`. The portal and standalone sign-in page use the code challenge in `src/mocks/auth.ts`.
 2. Inspect checking and savings, current and available balances, and recent activity; filter the activity list. **Available in the e2e harness.**
 3. Create a beneficiary and review its masked details. **Available in the e2e harness.**
 4. Prepare a **€25.00** transfer and review source, beneficiary, amount, fee, delivery estimate and reference before confirmation. **Available** in the e2e harness and in `src/features/transfers/` (the page is mounted by `src/features/transfers/index.html` and is not linked from the shell).
@@ -174,7 +174,7 @@ Use synthetic data only. The portal shell does not yet expose these steps; the e
 
 | Scenario | Expected result | Where covered |
 | --- | --- | --- |
-| Invalid or expired one-time code | Sign-in is rejected; expiry is distinguished; resend cooldown applies. | e2e harness. Standalone sign-in page and `src/mocks/auth.ts` tests also cover this; not mounted in the shell. |
+| Invalid or expired one-time code | Sign-in is rejected; expiry is distinguished; resend cooldown applies. | e2e harness. The portal and standalone sign-in page also cover this. |
 | Insufficient funds | Rejected without overdraft or partial posting. | e2e harness and `transfer.test.ts`. |
 | Deterministic simulated rail timeout | Recoverable failure; retry with the same key does not duplicate the debit. | e2e harness and `transfer.test.ts`. |
 | Cancellation | Cancelled status; the hold is released. | e2e harness. |
@@ -200,7 +200,7 @@ For each view, check the visible **Simulation** label, synthetic data and masked
 
 - **Beneficiaries:** a standalone page at `/src/features/beneficiaries/index.html`, backed by `src/mocks/coreBankMock.ts` (deterministic sample beneficiaries and a demo customer session; reloading resets the data, and `CoreBankMock.reset()` restores the fixtures and invalidates sessions). Account identifiers must contain 5–34 letters or numbers after spaces are removed; this is input validation only, and displayed identifiers are masked to their final four characters. Payments to inactive beneficiaries are rejected.
 - **Demo authentication:** `src/mocks/auth.ts` is an in-memory login adapter with three synthetic identities (Ray Penber, Morgan Vale, Demo Operations; see `listDemoIdentities()`). Codes are six digits, expire after five minutes and lock after three incorrect attempts; resend has a 30-second cooldown; sessions expire after 30 minutes; `reset()` clears challenges and sessions. The code hint is shown for the simulation only.
-- **Sign-in and session recovery:** `src/features/auth/` is not mounted in the shell; open `/src/features/auth/index.html` (optionally with `?path=/accounts`) after `pnpm dev`. A protected path without a session redirects to `/sign-in?returnTo=<path>`; only in-app return paths are accepted.
+- **Sign-in and session recovery:** The portal uses `src/features/auth/` at `/sign-in`, preserving a requested portal path in `returnTo` after sign-in. Only in-app return paths are accepted. Sessions are held in memory, so a reload requires sign-in again. Sign-out, expiry, or a demo reset clears the linked banking session. Customer identities can choose either synthetic banking-page customer independently; the operations identity cannot access customer banking pages. The Operations section requires the operations role and remains a placeholder. The separate standalone auth harness remains available at `/src/features/auth/index.html` (optionally with `?path=/accounts`).
 - **Account overview:** `src/features/account-overview/` renders masked checking and savings accounts, balances and recent activity from `src/mocks/accounts/adapter.ts` (`adapter.reset()` restores its fixtures). It is not mounted in the shell and is covered by colocated tests.
 
 ## Statements feature
