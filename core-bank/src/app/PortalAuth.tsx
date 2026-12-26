@@ -91,7 +91,7 @@ export function PortalAuth() {
 
   if (screen === 'portal' && session) {
     const identity = store.adapter.listDemoIdentities().find(({ id }) => id === session.customerId);
-    return <App authName={identity?.displayName.split(' (')[0]} authRole={session.role} onSignOut={() => endSession('signed-out')} />;
+    return <App authName={identity?.name} authRole={session.role} onSignOut={() => endSession('signed-out')} />;
   }
   return <main className="auth-root" ref={root} />;
 }

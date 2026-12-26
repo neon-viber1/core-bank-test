@@ -19,10 +19,19 @@ for (const [size, viewport] of [['desktop', desktop], ['mobile', phone]] as cons
 
     const signInHeading = page.getByRole('heading', { name: 'Sign in', exact: true });
     const input = page.getByLabel('Six-digit demo code');
+    const account = page.getByRole('combobox', { name: 'Demo account' });
+    const accountDescription = page.getByText('DEMO USER — synthetic identity', { exact: true });
+    async function expectReadableAccount() {
+      await expect(account.locator('option:checked')).toHaveText('Ray Penber');
+      await expect(account).toHaveAccessibleDescription('DEMO USER — synthetic identity');
+      await expect(accountDescription).toBeInViewport();
+      await expectNoHorizontalScroll(page);
+    }
+
     await expect(signInHeading).toBeFocused();
     await expect(page).toHaveURL(/\/sign-in\?returnTo=%2F%23card-controls$/);
     await expect(page.getByRole('heading', { name: 'Card controls', exact: true })).toHaveCount(0);
-    await expectNoHorizontalScroll(page);
+    await expectReadableAccount();
     await page.screenshot({ path: shot(testInfo, `portal-auth-${size}-sign-in.png`), fullPage: true });
 
     await page.keyboard.press('Tab');
@@ -51,6 +60,7 @@ for (const [size, viewport] of [['desktop', desktop], ['mobile', phone]] as cons
     const replacementCode = await readCode(page);
     expect(replacementCode).not.toBe(originalCode);
     await expect(page.getByText('A new code was sent.', { exact: false })).toBeVisible();
+    await expectReadableAccount();
     await page.screenshot({ path: shot(testInfo, `portal-auth-${size}-resend.png`), fullPage: true });
     await page.keyboard.type(replacementCode);
     await input.press('Enter');
@@ -91,7 +101,7 @@ for (const [size, viewport] of [['desktop', desktop], ['mobile', phone]] as cons
     await expect(page.getByRole('status').filter({ hasText: 'You have signed out.' })).toBeVisible();
     await expect(page.getByTestId('card-status')).toHaveCount(0);
     await expect(page).toHaveURL(/\/sign-in$/);
-    await expectNoHorizontalScroll(page);
+    await expectReadableAccount();
     await page.screenshot({ path: shot(testInfo, `portal-auth-${size}-sign-out.png`), fullPage: true });
   });
 }
@@ -127,7 +137,10 @@ test('portal sign-in enforces attempt limits and code expiry', async ({ page }, 
 
 test('operations cannot open customer pages and unsafe returns stay in the portal', async ({ page }, testInfo) => {
   await page.goto('/sign-in/?returnTo=%2F%2Fexample.test');
-  await page.getByLabel('Demo account').selectOption('demo-operations');
+  const account = page.getByRole('combobox', { name: 'Demo account' });
+  await account.selectOption('demo-operations');
+  await expect(account.locator('option:checked')).toHaveText('Demo Operations');
+  await expect(account).toHaveAccessibleDescription('SYNTHETIC STAFF IDENTITY');
   await page.getByRole('button', { name: 'Send demo code' }).click();
   const input = page.getByLabel('Six-digit demo code');
   await input.fill(await readCode(page));
