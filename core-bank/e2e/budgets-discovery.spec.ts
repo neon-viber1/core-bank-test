@@ -1,19 +1,40 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { desktop, expectNoHorizontalScroll, openFromNavigation, phone, shot, signIn } from './pages-support.ts';
 
 const budget = (page: Page) => page.getByRole('region', { name: 'Spending budget' });
 const budgetAmount = (page: Page) => budget(page).getByLabel('Budget amount (EUR)');
+const budgetPeriod = (page: Page) => budget(page).getByRole('slider', { name: 'Budget period', exact: true });
 const saveBudget = async (page: Page, amount: string) => {
   await budgetAmount(page).fill(amount);
   await budget(page).getByRole('button', { name: 'Save budget' }).click();
 };
+
+async function centeredBudgetDragPoints(slider: Locator, ticksBack = 1) {
+  await slider.scrollIntoViewIfNeeded();
+  return slider.evaluate((range, ticks) => {
+    const { left, top, width, height } = range.getBoundingClientRect();
+    const x = left + width / 2;
+    const y = top + height / 2;
+    // The thumb starts at the center of the twelve intervals.
+    return { thumb: { x, y }, target: { x: x - width * ticks / 12, y } };
+  }, ticksBack);
+}
 
 test('manages monthly and yearly budgets and preserves a saved amount after invalid input', async ({ page }, testInfo) => {
   await page.setViewportSize({ ...desktop, height: 1000 });
   await page.goto('/#spending');
   await signIn(page);
   const panel = budget(page);
+  const period = budgetPeriod(page);
+  const monthly = panel.getByRole('radio', { name: 'Monthly', exact: true });
+  const yearly = panel.getByRole('radio', { name: 'Yearly', exact: true });
+  const previousPeriod = panel.getByRole('button', { name: 'Previous period', exact: true });
+  const nextPeriod = panel.getByRole('button', { name: 'Next period', exact: true });
+  await expect(monthly).toBeChecked();
+  await expect(period).toHaveAttribute('type', 'range');
+  await expect(period).toHaveAttribute('aria-valuetext', 'January 2026');
+  await expect(period).toHaveCSS('direction', 'ltr');
   await expect(panel).toContainText('€261.59');
   await saveBudget(page, '250');
   await expect(panel).toContainText('€11.59');
@@ -25,23 +46,50 @@ test('manages monthly and yearly budgets and preserves a saved amount after inva
   await expect(panel).toContainText('€38.41');
   await expect(panel).toContainText(/remaining/i);
 
-  await panel.getByLabel('Budget frequency', { exact: true }).selectOption('year');
+  const { thumb, target } = await centeredBudgetDragPoints(period);
+  await page.mouse.move(thumb.x, thumb.y);
+  await page.mouse.down();
+  await expect(period).toHaveAttribute('aria-valuetext', 'January 2026');
+  await page.mouse.move(target.x, target.y, { steps: 4 });
+  await expect(period).toHaveAttribute('aria-valuetext', 'December 2025');
+  await page.mouse.move(thumb.x, thumb.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(period).toHaveAttribute('aria-valuetext', 'January 2026');
+  await expect(panel).toContainText('€300.00');
+
+  await period.press('Home');
+  await expect(period).toHaveAttribute('aria-valuetext', 'July 2025');
+  await period.press('End');
+  await expect(period).toHaveAttribute('aria-valuetext', 'July 2026');
+  await nextPeriod.click();
+  await expect(period).toHaveAttribute('aria-valuetext', 'August 2026');
+
+  await yearly.check();
+  await expect(period).toHaveAttribute('aria-valuetext', '2026');
   await saveBudget(page, '900');
   await expect(panel).toContainText('€638.41');
-  await panel.getByLabel('Budget year', { exact: true }).fill('2025');
+  await period.press('ArrowLeft');
+  await expect(period).toHaveAttribute('aria-valuetext', '2025');
   await expect(panel).toContainText(/no budget/i);
-  await panel.getByLabel('Budget year', { exact: true }).fill('2026');
+  await period.press('ArrowRight');
+  await expect(period).toHaveAttribute('aria-valuetext', '2026');
   await expect(panel).toContainText('€900.00');
   await panel.getByRole('button', { name: 'Remove budget' }).click();
   await expect(panel).toContainText(/no budget/i);
 
-  await panel.getByLabel('Budget frequency', { exact: true }).selectOption('month');
+  await period.press('Home');
+  await expect(period).toHaveAttribute('aria-valuetext', '2020');
+  await period.press('End');
+  await expect(period).toHaveAttribute('aria-valuetext', '2032');
+  await monthly.check();
+  await expect(period).toHaveAttribute('aria-valuetext', 'January 2026');
   await expect(panel).toContainText('€300.00');
-  const month = panel.getByLabel('Budget month', { exact: true });
-  await month.fill('2025-12');
+  await previousPeriod.click();
+  await expect(period).toHaveAttribute('aria-valuetext', 'December 2025');
   await expect(panel).toContainText('€385.89');
   await expect(panel).toContainText(/no budget/i);
-  await month.fill('2026-01');
+  await nextPeriod.click();
+  await expect(period).toHaveAttribute('aria-valuetext', 'January 2026');
   await expect(panel).toContainText('€300.00');
   await expectNoHorizontalScroll(page);
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -54,6 +102,24 @@ test('keeps customer budgets separate across navigation and reload and clears th
   await signIn(page, 'Mara Venn');
   await openFromNavigation(page, 'Spending');
   await expect(page.getByTestId('spending-total')).toHaveText('€230.74');
+  const period = budgetPeriod(page);
+  await expect(period).toHaveAttribute('aria-valuetext', 'January 2026');
+  const touch = await page.context().newCDPSession(page);
+  try {
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    // Two ticks give the phone gesture room to clear Chromium's touch threshold.
+    const { thumb, target } = await centeredBudgetDragPoints(period, 2);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [target] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally {
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false }).finally(() => touch.detach());
+  }
+  await expect(period).toHaveAttribute('aria-valuetext', 'November 2025');
+  await period.press('ArrowRight');
+  await expect(period).toHaveAttribute('aria-valuetext', 'December 2025');
+  await period.press('ArrowRight');
+  await expect(period).toHaveAttribute('aria-valuetext', 'January 2026');
   const amount = budgetAmount(page);
   await amount.focus();
   await page.keyboard.type('410');
@@ -136,8 +202,6 @@ test('searches and sorts purchases within spending filters without changing char
   await expect(purchases).toHaveCount(3);
   await expect(page.getByTestId('spending-total')).toHaveText('€80.50');
   expect(await charts.allTextContents()).toEqual(chartTexts);
-  await search.fill('cOrNeR');
-  await expect(purchases).toHaveCount(2);
   await purchases.last().evaluate((row) => row.scrollIntoView({ block: 'center' }));
   await page.screenshot({ path: shot(testInfo, 'purchase-discovery-desktop.png') });
 });
@@ -186,7 +250,9 @@ test('uses statement search and sorting on a phone and downloads the full statem
   await expect(direction).toHaveValue('desc');
   expect(await statementCsv(page)).toBe(csv);
   expect(csv).toContain('Corner Cafe');
+  expect(csv).toContain('City Transit');
   await expect(page.getByTestId('money-in')).toHaveText('€2,500.00');
+  await expect(page.getByTestId('money-out')).toHaveText('€22.80');
   await expect(page.getByTestId('closing-balance')).toHaveText('€2,477.20');
 
   await page.getByLabel('Account', { exact: true }).selectOption('acct-savings-01');

@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   BudgetValidationError,
   type BudgetPeriod,
@@ -11,6 +11,7 @@ import { formatMoney } from '../account-overview/format.ts';
 import { DemoSessionGate } from '../demo-pages/DemoSessionGate.tsx';
 import { RequestNotice } from '../demo-pages/RequestNotice.tsx';
 import { isDeniedError, useDemoRequest } from '../demo-pages/useDemoRequest.ts';
+import { BudgetPeriodSelector, currentBudgetSelection, selectedBudgetPeriod } from './BudgetPeriodSelector.tsx';
 import './budget.css';
 
 type BudgetControlsProps = {
@@ -19,10 +20,6 @@ type BudgetControlsProps = {
 };
 
 const eur = (minor: number) => formatMoney({ minor, currency: 'EUR' });
-
-function currentPeriod(kind: BudgetPeriod['kind'], now: string): BudgetPeriod {
-  return { kind, value: now.slice(0, kind === 'month' ? 7 : 4) };
-}
 
 function amountInputValue(minor: number | null): string {
   if (minor === null) return '';
@@ -42,61 +39,25 @@ export function BudgetPanel({ adapter }: Pick<BudgetControlsProps, 'adapter'>) {
 }
 
 function BudgetControls({ adapter, session }: BudgetControlsProps) {
-  const id = useId();
-  const [period, setPeriod] = useState(() => currentPeriod('month', adapter.repository.getNow()));
+  const [selection, setSelection] = useState(() => currentBudgetSelection('month', adapter.repository.getNow()));
+  const period = useMemo(() => selectedBudgetPeriod(selection), [selection]);
   const [changing, setChanging] = useState(false);
   const load = useCallback(async () => {
-    try {
-      return { period, session, summary: await adapter.load(session, period) };
-    } catch (error) {
-      if (error instanceof BudgetValidationError && error.field === 'period') {
-        return { period, session, error: error.message };
-      }
-      throw error;
-    }
+    return { period, session, summary: await adapter.load(session, period) };
   }, [adapter, period, session]);
   const { state, reload } = useDemoRequest(load, adapter.repository);
   const result = state.kind === 'ready' && state.data.period === period && state.data.session === session
     ? state.data
     : null;
-  const month = period.kind === 'month';
-  const format = month ? 'YYYY-MM' : 'YYYY';
 
   return (
     <>
-      <div className="budget__fields">
-        <div className="sp__field">
-          <label htmlFor={`${id}-frequency`}>Budget frequency</label>
-          <select
-            id={`${id}-frequency`}
-            value={period.kind}
-            disabled={changing}
-            onChange={(event) => {
-              const kind = event.target.value === 'year' ? 'year' : 'month';
-              setPeriod(currentPeriod(kind, adapter.repository.getNow()));
-            }}
-          >
-            <option value="month">Monthly</option>
-            <option value="year">Yearly</option>
-          </select>
-        </div>
-        <div className="sp__field">
-          <label htmlFor={`${id}-period`}>{month ? 'Budget month' : 'Budget year'}</label>
-          <input
-            id={`${id}-period`}
-            type="text"
-            inputMode={month ? undefined : 'numeric'}
-            value={period.value}
-            readOnly={changing}
-            onChange={(event) => setPeriod({ kind: period.kind, value: event.target.value })}
-            aria-invalid={result?.error ? true : undefined}
-            aria-describedby={result?.error ? `${id}-format ${id}-period-error` : `${id}-format`}
-          />
-          <span id={`${id}-format`} className="budget__hint">{format}</span>
-        </div>
-      </div>
-
-      {result?.error && <p id={`${id}-period-error`} className="budget__error" role="alert">{result.error}</p>}
+      <BudgetPeriodSelector
+        selection={selection}
+        disabled={changing}
+        onSelect={setSelection}
+        onFrequency={(kind) => setSelection(currentBudgetSelection(kind, adapter.repository.getNow()))}
+      />
       {!result && (
         <RequestNotice
           kind={state.kind === 'ready' ? 'loading' : state.kind}
